@@ -3,6 +3,7 @@
 namespace MediaWiki\Extension\SemanticSchemas\Tests\Unit\Schema;
 
 use MediaWiki\Extension\SemanticSchemas\Schema\SchemaValidator;
+use MediaWiki\Extension\SemanticSchemas\Util\Constants;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -102,6 +103,18 @@ class SchemaValidatorTest extends TestCase {
 		$this->assertNotEmpty( $errors );
 		$this->assertStringContainsString( 'NonExistentParent', $errors[0] );
 		$this->assertStringContainsString( 'does not exist', $errors[0] );
+	}
+
+	public function testManagedCategoryMarkerDoesNotRequireAParentDefinition(): void {
+		$schema = $this->getValidSchema();
+		$schema['categories']['TestCategory']['parents'] = [
+			Constants::SEMANTICSCHEMAS_MANAGED_CATEGORY,
+			'NonExistentParent',
+		];
+
+		$errors = $this->validator->validateSchemaWithSeverity( $schema )['errors'];
+		$this->assertCount( 1, $errors );
+		$this->assertStringContainsString( "parent category 'NonExistentParent' does not exist", $errors[0] );
 	}
 
 	public function testNonExistentPropertyReturnsError(): void {

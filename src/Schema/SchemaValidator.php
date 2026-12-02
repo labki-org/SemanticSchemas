@@ -2,6 +2,8 @@
 
 namespace MediaWiki\Extension\SemanticSchemas\Schema;
 
+use MediaWiki\Extension\SemanticSchemas\Util\Constants;
+
 /**
  * SchemaValidator
  * ----------------
@@ -400,6 +402,11 @@ class SchemaValidator {
 			return [ 'errors' => $errors, 'warnings' => $warnings ];
 		}
 
+		// Like inheritance resolution, treat the managed category as a membership marker.
+		$parents = array_filter(
+			$parents,
+			static fn ( $parent ) => $parent !== Constants::SEMANTICSCHEMAS_MANAGED_CATEGORY
+		);
 		$errors = array_merge(
 			$errors,
 			$this->validateReferences( 'category', $categoryName, $parents, $allCategories, 'parent category' )
