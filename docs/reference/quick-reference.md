@@ -72,28 +72,27 @@ curl "http://wiki/api.php?action=semanticschemas-hierarchy&category=NAME&format=
 
 ## Subobjects at a Glance
 
-1. **Define Subobject schema**
+1. **Define the subobject type as a category**
    ```wiki
-   Subobject:PublicationAuthor
+   Category:Publication author
    [[Has description::Repeatable author entry]]
-   [[Has required property::Property:Has author]]
-   [[Has required property::Property:Has author order]]
-   [[Has optional property::Property:Is co-first author]]
-   [[Has optional property::Property:Is corresponding author]]
+   {{#subobject:|@category=Property field|For property=Property:Has author|Is required=true}}
+   {{#subobject:|@category=Property field|For property=Property:Has author order|Is required=true}}
+   {{#subobject:|@category=Property field|For property=Property:Is corresponding author|Is required=false}}
    ```
-2. **Reference from Category**
+2. **Declare it on the parent category**
    ```wiki
    Category:Publication
-   [[Has required subobject::Subobject:PublicationAuthor]]
+   {{#subobject:|@category=Subobject field|For category=Category:Publication author|Is required=true}}
    ```
-3. **Use generated template on pages**
+3. **Regenerate**, then add entries on pages with the generated template
    ```wiki
-   {{Publication_PublicationAuthor
-    |author=Dr. Jane Doe
-    |author_order=1
+   {{Publication author/subobject
+    |has_author=Dr. Jane Doe
+    |has_author_order=1
     |is_corresponding_author=true
    }}
    ```
 4. **Display output**
-   - Generated `Template:Publication/display` will automatically list subobject tables via `{{#SemanticSchemasRenderAllProperties:}}`.
+   - The generated `Template:Publication/display` lists the page's `Publication author` entries with an `#ask` on `[[-Has subobject::{{FULLPAGENAME}}]]`.
 
