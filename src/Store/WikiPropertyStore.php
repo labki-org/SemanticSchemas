@@ -97,17 +97,13 @@ class WikiPropertyStore {
 
 		$out = [];
 
-		// Datatype comes from SMW's internal property type API, not semantic annotations
-		// findPropertyTypeID() no longer exists in current SMW; catching Throwable here
-		// once hid that and made every property read as Page.
-		try {
-			$prop = \SMW\DIProperty::newFromUserLabel( $title->getText() );
-			$internalTypeId = $prop->findPropertyValueType();
-			if ( $internalTypeId !== null ) {
-				$out['datatype'] = $this->convertSMWTypeIdToCanonical( $internalTypeId );
-			}
-		} catch ( \Exception ) {
-			// An unresolvable label leaves the datatype unset; readProperty() defaults it to 'Page'
+		// The datatype is the property page's own "Has type" (_TYPE) value, read from the
+		// semantic data loaded above. An earlier call to the removed findPropertyTypeID(),
+		// hidden by a catch-all, made every property read as Page.
+		$types = $sdata->getPropertyValues( new \SMW\DIProperty( '_TYPE' ) );
+		$type = reset( $types );
+		if ( is_object( $type ) && method_exists( $type, 'getFragment' ) && $type->getFragment() !== '' ) {
+			$out['datatype'] = $this->convertSMWTypeIdToCanonical( $type->getFragment() );
 		}
 
 		$out += $this->smwLoadProperties( $sdata, PropertyModel::SMW_PROPERTIES );
