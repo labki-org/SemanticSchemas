@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
 ### Changed
 - Each category gets a generated `Template:<Category>/display`: a table
   (or sidebox) with one row per visible field and, with
@@ -46,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wiki pages for the removed templates and properties are not deleted
   automatically. After regenerating, they can be deleted if nothing
   else uses them.
+
+## Before 0.3.0
 
 ### Added
 - Schema-driven ontology management for MediaWiki
