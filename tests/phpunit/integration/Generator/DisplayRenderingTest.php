@@ -142,7 +142,7 @@ class DisplayRenderingTest extends SMWIntegrationTestCase {
 
 		$html = $this->render( 'Dune book' );
 
-		$this->assertStringContainsString( '<h3>Chapter</h3>', $html );
+		$this->assertMatchesRegularExpression( '/<h3[^>]*>Chapter<\/h3>/', $html );
 		$this->assertStringContainsString( 'Arrakis', $html );
 	}
 
@@ -154,7 +154,7 @@ class DisplayRenderingTest extends SMWIntegrationTestCase {
 		$html = $this->render( 'Dune book' );
 
 		$this->assertStringContainsString( 'LIST[Chapter/Dune book]', $html );
-		$this->assertStringNotContainsString( '<h3>Chapter</h3>', $html );
+		$this->assertDoesNotMatchRegularExpression( '/<h3[^>]*>Chapter<\/h3>/', $html );
 	}
 
 	public function testBacklinksListPagesThatPointHere(): void {
