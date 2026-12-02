@@ -29,9 +29,8 @@ Each category generates:
 
 Generates wiki pages (templates, forms, displays) from schema.
 
-- **TemplateGenerator**: Creates semantic, dispatcher, and subobject templates
+- **TemplateGenerator**: Creates the semantic, dispatcher, subobject and display templates; rewrites a display template only while its auto-regenerate marker is present
 - **FormGenerator**: Generates PageForms forms with inheritance-aware sections
-- **DisplayStubGenerator**: Creates display template stubs, including an `#ask` section per subobject type; regenerates them only while the auto-regenerate marker is present
 - **PropertyInputMapper**: Maps SMW datatypes to PageForms input types
 
 Key Features:
@@ -266,9 +265,9 @@ Recommended test coverage:
 
 ## Extension Points
 
-### Custom Display Types
+### Custom Displays
 
-Add a render template such as `Template:Property/Email` (the extension ships `Property/Default`, `Property/Email`, `Property/Link`, and `Property/Page`) and point a property at it with `[[Has template::Template:Property/Email]]`.
+Set `Has display template` on a category to draw its pages with your own template, which receives every field as a named parameter, or customize the generated `<Category>/display` template. See [Customizing Category Display](../user-guide/customizing-display.md).
 
 ### Custom Validation Rules
 

@@ -13,7 +13,7 @@ use MediaWiki\Extension\SemanticSchemas\Store\WikiPropertyStore;
 use MediaWiki\Extension\SemanticSchemas\Util\Constants;
 use MediaWiki\Extension\SemanticSchemas\Util\NamingHelper;
 use MediaWiki\Language\Language;
-use Mediawiki\Title\Title;
+use MediaWiki\Title\Title;
 
 /**
  * Generates core templates for proper Semantic MediaWiki functioning.
@@ -21,9 +21,17 @@ use Mediawiki\Title\Title;
  * Responsibilities:
  *   - Semantic template: Template:<Category>/semantic (stores data via #set)
  *   - Dispatcher template: Template:<Category> (coordinates form, storage, and display)
+ *   - Display template: Template:<Category>/display (shows the data; users may customize it)
  *   - Subobject templates: Template:<Name>/subobject (for nested data via #subobject)
  */
 class TemplateGenerator {
+
+	/**
+	 * Marks a display template that regeneration may overwrite. Removing it
+	 * from the page marks the template as customized.
+	 */
+	public const DISPLAY_MARKER =
+		'<!-- SemanticSchemas:auto-regenerate - Remove this line to prevent automatic updates -->';
 
 	private PageCreator $pageCreator;
 	private WikiPropertyStore $propertyStore;
@@ -179,18 +187,19 @@ class TemplateGenerator {
 	/**
 	 * Generate content for the dispatcher template.
 	 *
+	 * The dispatcher sets the page's default form, stores the page's data
+	 * through `<Category>/semantic`, shows it through the category's display
+	 * template (see getDisplayTemplateName), lists the page's subobjects,
+	 * and adds the page to the category.
+	 *
 	 * @param EffectiveCategoryModel $effective The fully merged category
-	 * @param ?InheritanceResolver $resolver Used to resolve effective
-	 *        property fields on this category's subobject-type children so
-	 *        the dispatcher can emit inline `#ask` sections that project
-	 *        values directly into per-subcat `/subobject-row` templates.
-	 *        When null, the dispatcher emits no inline subobject sections
-	 *        and Category/table's dynamic fallback handles them.
+	 * @param InheritanceResolver $resolver Resolves the categories of this
+	 *        category's subobject fields
 	 * @return string
 	 */
 	public function generateDispatcherTemplate(
 		EffectiveCategoryModel $effective,
-		?InheritanceResolver $resolver = null
+		InheritanceResolver $resolver
 	): string {
 		$name = trim( $effective->getName() );
 		if ( $name === '' ) {
@@ -206,23 +215,18 @@ class TemplateGenerator {
 		$out[] = 'Dispatcher template for Category:' . $name;
 		$out[] = '</noinclude><includeonly>{{#default_form:' . $name . '}}';
 
-		/* Semantic storage */
 		$out = array_merge( $out, $this->generateTemplateCall( $name . '/semantic', $allFields ) );
 
-		/* Dynamic display — Category/table (or user override) handles properties
-		 * in wikitext; subobject sections are emitted inline below when a
-		 * resolver is available. */
-		$out = array_merge( $out, $this->generateDynamicDisplay( $effective, $allFields, $resolver ) );
-
-		if ( $resolver !== null ) {
-			$out = array_merge( $out, $this->generateSubobjectSections( $effective, $resolver ) );
+		$display = self::getDisplayTemplateName( $effective );
+		if ( $display !== null ) {
+			$out = array_merge( $out, $this->generateTemplateCall( $display, $allFields ) );
 		}
+
+		$out = array_merge( $out, $this->generateSubobjectSections( $effective, $resolver ) );
 
 		/* Category membership */
 		// FIXME: Temporary special-case hack to exclude Category:Category membership -
 		// prevent categories from inheriting the metacategory fields.
-		// To be resolved in #122 after removing the need for generation,
-		// where this will become part of the pre-packaged Template:Category template
 		$categoryPrefix = $this->language->getFormattedNsText( NS_CATEGORY );
 		if ( $name !== $categoryPrefix ) {
 			$out[] = '[[' . $categoryPrefix . ':' . $name . ']]';
@@ -235,81 +239,116 @@ class TemplateGenerator {
 	}
 
 	/**
-	 * Generate the dynamic display section of the dispatcher template.
+	 * The template that displays a page of this category, without the
+	 * `Template:` prefix, or null when the page has no display.
 	 *
-	 * Emits a three-part composition:
-	 *   1. `Category/<format>-header` call (opens the frame + title row).
-	 *   2. One explicit `Category/property-row` call per visible field,
-	 *      with the effective label + rendered value baked in.
-	 *   3. `Category/<format>-footer` call (optional backlink section +
-	 *      closes the frame + optional dynamic subobjects block).
-	 *
-	 * Explicit per-row emission replaces the earlier flat-param /
-	 * `#arraymap` pattern: no more `props=`, `val_<p>=`, `label_<p>=`
-	 * indirection. The dispatcher becomes ~linear to read and custom
-	 * high-level templates only need a simple `| label= | value=`
-	 * contract for the row primitive.
-	 *
-	 * When a resolver is passed, also sets `subobjects=no` on the footer
-	 * so its Category/subobjects block is suppressed — dispatcher emits
-	 * per-subcat baked `#ask` sections inline via generateSubobjectSections.
-	 *
-	 * A custom display template wins outright: if `Has display template` is
-	 * set, the header/rows/footer block is suppressed and only the custom
-	 * template is called. PageForms requires the format field to exist,
-	 * so its value is simply ignored when a custom template is present.
-	 *
-	 * @param EffectiveCategoryModel $effective
-	 * @param FieldModel[] $allFields Sorted effective fields
-	 * @param ?InheritanceResolver $resolver
-	 * @return string[]
+	 * `Has display template` wins when set. Otherwise the category uses its
+	 * generated `<Category>/display` template, unless its display format
+	 * is `none`.
 	 */
-	private function generateDynamicDisplay(
-		EffectiveCategoryModel $effective,
-		array $allFields,
-		?InheritanceResolver $resolver = null
-	): array {
-		$displayTemplate = $effective->getDisplayTemplate();
-		if ( $displayTemplate !== null ) {
-			$templateName = preg_replace( '/^Template:/', '', $displayTemplate );
-			return $this->generateTemplateCall( $templateName, $allFields );
+	public static function getDisplayTemplateName( EffectiveCategoryModel $effective ): ?string {
+		$custom = $effective->getDisplayTemplate();
+		if ( $custom !== null ) {
+			return preg_replace( '/^Template:/', '', $custom );
+		}
+		if ( ( $effective->getDisplayFormat() ?? 'table' ) === 'none' ) {
+			return null;
+		}
+		return $effective->getName() . '/display';
+	}
+
+	/* =====================================================================
+	 * DISPLAY TEMPLATE (Template:<Category>/display)
+	 * ===================================================================== */
+
+	/**
+	 * Generate content for the display template.
+	 *
+	 * The display is a table (or a sidebox) with one row per visible field
+	 * and, when the category declares `Show backlinks for`, a Backlinks
+	 * section. It receives the same parameters as the dispatcher. The rows
+	 * come from shared base-config templates (`Category/<format>-header`,
+	 * `Category/property-row`, `Category/backlinks`,
+	 * `Category/<format>-footer`), so their markup lives in one place.
+	 *
+	 * The page carries DISPLAY_MARKER. Regeneration overwrites the page
+	 * while the marker is present and leaves it alone once someone removes
+	 * the marker to customize it.
+	 */
+	public function generateDisplayTemplate( EffectiveCategoryModel $effective ): string {
+		$name = trim( $effective->getName() );
+		if ( $name === '' ) {
+			throw new InvalidArgumentException( "Category name cannot be empty" );
+		}
+		$format = $effective->getDisplayFormat() ?? 'table';
+		if ( !in_array( $format, [ 'table', 'sidebox' ], true ) ) {
+			$format = 'table';
 		}
 
-		$format = $effective->getDisplayFormat() ?? 'table';
-		if ( $format === 'none' ) {
-			return [];
-		}
+		$fields = $effective->getPropertyFields();
+		self::sortFieldsByName( $fields );
 
 		$out = [];
-		$out[] = '{{Category/' . $format . '-header';
-		$out[] = ' | category=' . $effective->getName();
+		$out[] = '<noinclude>' . self::DISPLAY_MARKER;
+		$out[] = 'Display template for Category:' . $name . '. SemanticSchemas regenerates this page'
+			. ' while the line above is present. Remove that line to customize the display;'
+			. ' regeneration then leaves this page alone.';
+		$out[] = '</noinclude><includeonly>{{Category/' . $format . '-header';
+		$out[] = ' | category=' . $name;
 		$out[] = ' | label=' . $effective->getLabel();
 		$out[] = '}}';
+		$out = array_merge( $out, $this->buildPropertyRowLines( $fields ) );
+		// The footer places the Backlinks section just before the table closes.
+		$backlinks = $this->buildBacklinkSection( $effective );
+		$out[] = '{{Category/' . $format . '-footer'
+			. ( $backlinks === '' ? '' : ' | backlink_section=' . $backlinks )
+			. '}}</includeonly>';
 
-		$out = array_merge( $out, $this->buildPropertyRowLines( $allFields ) );
+		return implode( "\n", $out );
+	}
 
-		$out[] = '{{Category/' . $format . '-footer';
-		$out[] = ' | category=' . $effective->getName();
-		if ( $resolver !== null ) {
-			// Dispatcher handles subobjects inline via projected #ask; suppress
-			// the footer's nested Category/subobjects block. Backlinks default
-			// follows subobjects, so set explicitly: yes when the category
-			// declares backlink properties, no otherwise — skipping
-			// Category/render-reverse's initial #show lookup.
-			$out[] = ' | subobjects=no';
-			$out[] = ' | backlinks=' . ( $effective->getBacklinksFor() === [] ? 'no' : 'yes' );
+	/**
+	 * Write `Template:<Category>/display` unless someone has customized it.
+	 *
+	 * @return string One of 'created', 'updated', 'preserved', 'none' (the
+	 *         category does not use a generated display) or 'error'.
+	 */
+	public function generateDisplayTemplateIfAllowed( EffectiveCategoryModel $effective ): string {
+		$name = $effective->getName();
+		if ( self::getDisplayTemplateName( $effective ) !== $name . '/display' ) {
+			return 'none';
 		}
-		$out = array_merge( $out, $this->buildBakedBacklinkLines( $effective ) );
-		$out[] = '}}';
+		$title = Title::makeTitleSafe( NS_TEMPLATE, $name . '/display' );
+		if ( !$title ) {
+			return 'error';
+		}
+		$existed = $title->exists();
+		if ( $existed && !$this->isDisplayRegenerable( $title ) ) {
+			return 'preserved';
+		}
+		$ok = $this->pageCreator->createOrUpdatePage(
+			$title,
+			$this->generateDisplayTemplate( $effective ),
+			'SemanticSchemas: Auto-generated display template'
+		);
+		if ( !$ok ) {
+			return 'error';
+		}
+		return $existed ? 'updated' : 'created';
+	}
 
-		return $out;
+	/**
+	 * Whether regeneration may overwrite an existing display template.
+	 */
+	public function isDisplayRegenerable( Title $title ): bool {
+		$content = $this->pageCreator->getPageContent( $title );
+		return $content !== null && str_contains( $content, self::DISPLAY_MARKER );
 	}
 
 	/**
 	 * Emit one `{{Category/property-row | label=... | value=... }}` line
 	 * per visible field. Skips fields whose property is marked
-	 * `Is hidden = true`. Shared by the dispatcher's dynamic display and
-	 * each per-category `/subobject-row` template.
+	 * `Is hidden = true`.
 	 *
 	 * @param FieldModel[] $fields
 	 * @return string[]
@@ -324,81 +363,50 @@ class TemplateGenerator {
 			}
 			$param = $field->getParameterName();
 			$label = $this->resolvePropertyLabel( $propName );
-			$value = $this->buildRenderedValueExpression( $field, $prop, $param );
+			$value = $this->buildDisplayValueExpression( $propName, $param );
+			if ( $prop instanceof PropertyModel && $prop->isPageType() ) {
+				$value = '{{Property/Page | value=' . $value . ' }}';
+			}
 			$lines[] = '{{Category/property-row | label=' . $label . ' | value=' . $value . '}}';
 		}
 		return $lines;
 	}
 
 	/**
-	 * Emitted inline rather than via per-property `backlink_label_<p>=`
-	 * params because `#arraymap` parameter forwarding through
-	 * `Category/sidebox` -> `Category/render-reverse` doesn't reliably
-	 * preserve `{{{name|default}}}` lookups across the nested call.
+	 * Build the Backlinks section: one row per `Show backlinks for`
+	 * property, listing the pages that point here through it. Empty when
+	 * the category declares none.
 	 *
-	 * @return string[]
+	 * Each row runs a single `#ask`. `Category/backlinks` shows the section
+	 * header only when at least one row has values; MediaWiki expands its
+	 * `rows` parameter once, so the queries are not repeated.
 	 */
-	private function buildBakedBacklinkLines( EffectiveCategoryModel $effective ): array {
+	private function buildBacklinkSection( EffectiveCategoryModel $effective ): string {
 		$props = $effective->getBacklinksFor();
 		if ( $props === [] ) {
-			return [];
+			return '';
 		}
-		$countTerms = [];
-		$rowCalls = [];
+		$lines = [ '{{Category/backlinks | rows=' ];
 		foreach ( $props as $propName ) {
-			$countTerms[] = '+{{#ask:[[' . $propName
-				. '::{{FULLPAGENAME}}]]|format=count}}';
-			$rowCalls[] = '{{Category/backlink-row|prop=' . $propName
-				. '|label=' . $this->resolveInversePropertyLabel( $propName ) . '}}';
+			$lines[] = '{{Category/property-row | label=' . $this->resolveInversePropertyLabel( $propName )
+				. ' | value={{#ask: [[' . $propName . '::{{FULLPAGENAME}}]] | format=list }}}}';
 		}
-		$section = '{{#ifexpr: 0' . implode( '', $countTerms ) . " > 0 |{{!}}-\n"
-			. '{{Category/backlinks-header}}' . "\n"
-			. implode( "\n", $rowCalls ) . '}}';
-		return [ ' | backlink_section=' . $section ];
+		$lines[] = '}}';
+		return implode( "\n", $lines );
 	}
 
 	/**
-	 * Apply the effective render template around the namespace-prefixed
-	 * value expression.
+	 * Emit one `#ask` section per subobject field of this category.
 	 *
-	 * Priority:
-	 *   1. Field's `has_render_template` on the `{{Property field/subobject}}`
-	 *      call (per-category, per-field override).
-	 *   2. Property's `Has render template` on the Property page itself
-	 *      (per-property default, applies wherever the property is used).
-	 *   3. `Property/Page` for Page-typed properties (type-based default,
-	 *      so page values render as wikilinks).
-	 *   4. No wrapper (bare value expression).
-	 */
-	private function buildRenderedValueExpression(
-		FieldModel $field,
-		?PropertyModel $prop,
-		string $paramName
-	): string {
-		$valueExpr = $this->buildDisplayValueExpression( $field->getName(), $paramName );
-		$renderTpl = $field->getRenderTemplate();
-		if ( $renderTpl === null && $prop instanceof PropertyModel ) {
-			$renderTpl = $prop->getRenderTemplate();
-		}
-		if ( $renderTpl === null && $prop instanceof PropertyModel && $prop->isPageType() ) {
-			$renderTpl = 'Property/Page';
-		}
-		if ( $renderTpl === null ) {
-			return $valueExpr;
-		}
-		return '{{' . $renderTpl . ' | value=' . $valueExpr . ' }}';
-	}
-
-	/**
-	 * Emit inline `#ask` sections for each subobject-type child of this
-	 * category. Each section projects the subcat's effective (visible)
-	 * property values as named template args into the subcat's
-	 * `/subobject-row` template, which renders one instance via
-	 * Category/table's fast path.
+	 * Each section lists the page's subobjects of that category, one row
+	 * per instance, rendered by the subobject category's display template
+	 * with the instance's values as named parameters. The section is
+	 * sorted by `Has sort order` when the subobject category declares it
+	 * (SMW drops results that lack a sort value).
 	 *
-	 * Sort by `Has sort order` is only added when the subcat's effective
-	 * field list declares it — otherwise SMW silently drops subobjects
-	 * without a sort value.
+	 * A subobject category's `Has subobject display template`, when set,
+	 * replaces the whole section: the template receives `category=` and
+	 * `page=` and runs its own query.
 	 *
 	 * @return string[]
 	 */
@@ -406,35 +414,27 @@ class TemplateGenerator {
 		EffectiveCategoryModel $effective,
 		InheritanceResolver $resolver
 	): array {
-		$subFields = $effective->getSubobjectFields();
-		if ( $subFields === [] ) {
-			return [];
-		}
-
 		$out = [];
 		$categoryPrefix = $this->language->getFormattedNsText( NS_CATEGORY );
 
-		foreach ( $subFields as $subField ) {
+		foreach ( $effective->getSubobjectFields() as $subField ) {
 			$subName = $subField->getName();
 			if ( !$resolver->hasCategory( $subName ) ) {
 				continue;
 			}
-
 			$sub = $resolver->getEffectiveCategory( $subName );
 
-			// Priority: parent's Subobject field override > subcat's own
-			// category-level default > auto-generated per-instance rows.
-			// When either custom template is set, hand the whole section
-			// off — the template receives category= and page= and takes
-			// full control (can do its own #ask and aggregate all
-			// instances into one table, grid, timeline, etc.).
-			$custom = $subField->getSubobjectDisplayTemplate()
-				?? $sub->getSubobjectDisplayTemplate();
+			$custom = $sub->getSubobjectDisplayTemplate();
 			if ( $custom !== null ) {
 				$out[] = '{{' . $custom
 					. ' | category=' . $subName
 					. ' | page={{FULLPAGENAME}}'
 					. ' }}';
+				continue;
+			}
+
+			$rowTemplate = self::getDisplayTemplateName( $sub );
+			if ( $rowTemplate === null ) {
 				continue;
 			}
 
@@ -454,19 +454,18 @@ class TemplateGenerator {
 				$projections[] = ' | ?' . $f->getName() . '=' . $f->getParameterName();
 			}
 
-			$label = $sub->getLabel();
 			$out[] = '{{#ask: [[-Has subobject::{{FULLPAGENAME}}]] [['
 				. $categoryPrefix . ':' . $subName . ']]';
 			$out = array_merge( $out, $projections );
 			$out[] = ' | format=template';
-			$out[] = ' | template=' . $subName . '/subobject-row';
+			$out[] = ' | template=' . $rowTemplate;
 			$out[] = ' | named args=yes';
 			$out[] = ' | link=none';
 			$out[] = ' | mainlabel=-';
-			// intro renders only when the #ask yields ≥1 result, so empty
-			// subobject types get no heading. Raw <h3> avoids MediaWiki's
-			// template-section [edit] link that wikitext === would trigger.
-			$out[] = ' | intro=<h3>' . $label . '</h3>';
+			// intro renders only when the query has results, so empty
+			// subobject types get no heading. A raw <h3> avoids the section
+			// [edit] link a wikitext heading inside a template would get.
+			$out[] = ' | intro=<h3>' . $sub->getLabel() . '</h3>';
 			if ( $hasSortOrder ) {
 				$out[] = ' | sort=Has sort order';
 				$out[] = ' | order=asc';
@@ -475,41 +474,6 @@ class TemplateGenerator {
 		}
 
 		return $out;
-	}
-
-	/**
-	 * Generate the `/subobject-row` template for a category.
-	 *
-	 * Emits an explicit `table-header` + per-field `property-row` +
-	 * `table-footer` composition. Values arrive as named params from
-	 * SMW's `format=template | ?Prop=alias | named args=yes` projection
-	 * used by generateSubobjectSections.
-	 *
-	 * `subobjects=no` and `backlinks=no` on the footer suppress the
-	 * nested blocks — a subobject row is a single inline row, not a
-	 * full category page.
-	 */
-	private function generateSubobjectRowTemplate( EffectiveCategoryModel $sub ): string {
-		$name = $sub->getName();
-		$fields = $sub->getPropertyFields();
-		self::sortFieldsByName( $fields );
-
-		$out = [];
-		$out[] = '<noinclude>';
-		$out[] = '<!-- AUTO-GENERATED by SemanticSchemas - DO NOT EDIT MANUALLY -->';
-		$out[] = 'Subobject-row template for Category:' . $name;
-		$out[] = '</noinclude><includeonly>{{Category/table-header';
-		$out[] = ' | category=' . $name;
-		$out[] = ' | label=' . $sub->getLabel();
-		$out[] = '}}';
-		$out = array_merge( $out, $this->buildPropertyRowLines( $fields ) );
-		$out[] = '{{Category/table-footer';
-		$out[] = ' | category=' . $name;
-		$out[] = ' | subobjects=no';
-		$out[] = ' | backlinks=no';
-		$out[] = '}}</includeonly>';
-
-		return implode( "\n", $out );
 	}
 
 	/**
@@ -538,12 +502,11 @@ class TemplateGenerator {
 	}
 
 	/**
-	 * Build the display-value expression forwarded as `val_<param>` to a
-	 * format template. For Page-typed properties with an allowed namespace,
-	 * re-adds the namespace prefix when the form value is missing one so
-	 * displayed links resolve correctly — matches the main-branch
-	 * DisplayStubGenerator behavior. Idempotent: values that already have
-	 * a namespace are passed through unchanged.
+	 * Build the display-value expression for a field. For Page-typed
+	 * properties with an allowed namespace, re-adds the namespace prefix
+	 * when the value lacks one so links resolve. Values arrive bare from
+	 * forms and prefixed from #ask, so the expression leaves values that
+	 * already have a namespace unchanged.
 	 */
 	private function buildDisplayValueExpression( string $propertyName, string $paramName ): string {
 		$prop = $this->propertyStore->readProperty( $propertyName );
@@ -611,11 +574,13 @@ class TemplateGenerator {
 	 * ===================================================================== */
 
 	/**
-	 * Generate all artifacts for a category (semantic, dispatcher, subobjects).
+	 * Generate all templates for a category: semantic, dispatcher, subobject
+	 * and display.
 	 *
 	 * @param CategoryModel $category The raw (own-properties-only) category
 	 * @param InheritanceResolver $resolver
-	 * @return array{success: bool, errors: string[]}
+	 * @return array{success: bool, errors: string[], display: string, warnings: string[]}
+	 *         `display` is the result of generateDisplayTemplateIfAllowed.
 	 */
 	public function generateAllTemplates(
 		CategoryModel $category,
@@ -650,20 +615,26 @@ class TemplateGenerator {
 			$errors[] = "Error generating subobject template for $name: " . $e->getMessage();
 		}
 
-		/* Subobject-row template — every category gets one; referenced by
-		 * parent categories' dispatchers when this category is used as a
-		 * subobject type. Cheap to emit even for categories that are only
-		 * ever top-level. */
+		/* Display template — skipped once someone customizes it */
+		$display = 'error';
+		$warnings = [];
 		try {
-			$content = $this->generateSubobjectRowTemplate( $effective );
-			$this->updateTemplate( $name . '/subobject-row', $content );
+			$display = $this->generateDisplayTemplateIfAllowed( $effective );
+			if ( $display === 'preserved' ) {
+				$warnings[] = "Template:$name/display was not updated because it has been customized. "
+					. 'It may not show fields added to the category since.';
+			} elseif ( $display === 'error' ) {
+				$errors[] = "Error generating display template for $name";
+			}
 		} catch ( \Exception $e ) {
-			$errors[] = "Error generating subobject-row template for $name: " . $e->getMessage();
+			$errors[] = "Error generating display template for $name: " . $e->getMessage();
 		}
 
 		return [
 			'success' => !$errors,
-			'errors' => $errors
+			'errors' => $errors,
+			'display' => $display,
+			'warnings' => $warnings,
 		];
 	}
 

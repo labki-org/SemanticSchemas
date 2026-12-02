@@ -3,7 +3,8 @@
 Opens the top half of a SemanticSchemas category display wikitable:
 the `{|` frame plus the heading row (via `Category/display-header`).
 Pairs with `Category/table-footer` to bracket a sequence of
-`Category/property-row` (and optionally `Category/backlink-row`) calls.
+`Category/property-row` calls and an optional `Category/backlinks`
+section.
 
 Parameters:
 * category - The category name (without namespace prefix). Required.

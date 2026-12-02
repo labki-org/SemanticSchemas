@@ -51,21 +51,15 @@
 }}
 {{#subobject:
  |@category=Property field
- | For property = Property:Has render template
+ | For property = Property:Has input type
  | Is required = false
  | Has sort order = 9
 }}
 {{#subobject:
  |@category=Property field
- | For property = Property:Has input type
- | Is required = false
- | Has sort order = 10
-}}
-{{#subobject:
- |@category=Property field
  | For property = Property:Inverse property label
  | Is required = false
- | Has sort order = 11
+ | Has sort order = 10
 }}
 <!-- SemanticSchemas End -->
 [[Category:SemanticSchemas-managed]]

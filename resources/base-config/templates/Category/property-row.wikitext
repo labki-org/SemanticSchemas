@@ -6,8 +6,8 @@ One property row inside a category display wikitable. Suppressed when
 
 Label resolution (in order):
 
-# '''`label`''' param — used verbatim when set. Auto-generated
-  dispatchers pass this so zero SMW queries fire per row.
+# '''`label`''' param — used verbatim when set. Generated display
+  templates pass this so no SMW query runs per row.
 # '''`prop`''' param — when `label` is absent, looks up the property's
   `Display label` via `#show`. Use in hand-written custom display
   templates to pick up the site-wide label without hard-coding it.

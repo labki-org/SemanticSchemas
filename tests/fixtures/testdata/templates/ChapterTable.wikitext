@@ -11,14 +11,13 @@
  | sort=Has sort order
  | order=asc
 }}</includeonly><noinclude>
-Demo template for custom subobject display (Level 4 in
+Demo template for custom subobject display (see
 docs/user-guide/customizing-display.md).
 
 Category:Chapter sets `Has subobject display template = ChapterTable`,
-so every parent category that embeds Chapter as a subobject routes the
-whole Chapter section here instead of invoking the default
-per-instance Chapter/subobject-row pipeline. Result: all chapters
-appear as rows of one shared wikitable on every parent page.
+so every page that embeds Chapter subobjects shows its Chapter section
+through this template instead of the generated list. Result: all
+chapters appear as rows of one shared wikitable.
 
 SMW's `introtemplate=` and `outrotemplate=` are called once each —
 only when the `#ask` yields ≥1 result. That means parent pages that

@@ -605,24 +605,33 @@
 	padding-right: var(--ss-space-2);
 }
 
-.semanticschemas-progres2-item {
+.semanticschemas-progress-item {
 	padding: var(--ss-space-2) 0;
 	font-size: 0.875rem;
 	color: var(--ss-slate-700);
 	border-bottom: 1px solid var(--ss-accent-100);
 }
 
-.semanticschemas-progres2-item:last-child {
+.semanticschemas-progress-item:last-child {
 	border-bottom: none;
 }
 
-.semanticschemas-progres2-item.semanticschemas-error {
+.semanticschemas-progress-item.semanticschemas-error {
 	color: var(--ss-error-600);
 	background: var(--ss-error-50);
 	padding: var(--ss-space-2) var(--ss-space-3);
 	margin: var(--ss-space-1) 0;
 	border-radius: var(--ss-radius-sm);
 	border: 1px solid var(--ss-error-100);
+}
+
+.semanticschemas-progress-item.semanticschemas-warning {
+	color: var(--ss-warning-600);
+	background: var(--ss-warning-50);
+	padding: var(--ss-space-2) var(--ss-space-3);
+	margin: var(--ss-space-1) 0;
+	border-radius: var(--ss-radius-sm);
+	border: 1px solid var(--ss-warning-100);
 }
 
 /* ========================================================

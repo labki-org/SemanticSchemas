@@ -307,12 +307,10 @@ class SpecialSemanticSchemas extends SpecialPage {
 				return;
 			}
 
-			// Display templates are now dynamic (Category/table, Category/sidebox).
-			// Static display stubs are no longer generated for new categories.
-
 			// Log the operation
 			$this->logOperation( 'generate', "Form generated for $categoryName", [
 				'category' => $categoryName,
+				'displayStatus' => $templateResult['display'],
 			] );
 
 			// If triggered from "New page" action, redirect to Form: page
@@ -332,6 +330,9 @@ class SpecialSemanticSchemas extends SpecialPage {
 					ENT_QUOTES
 				)
 			) );
+			foreach ( $templateResult['warnings'] as $warning ) {
+				$output->addHTML( Html::warningBox( htmlspecialchars( $warning, ENT_QUOTES ) ) );
+			}
 
 		} catch ( \Exception $e ) {
 			$this->logOperation( 'generate', "Form generation failed for $categoryName: " . $e->getMessage(), [
@@ -1147,12 +1148,29 @@ class SpecialSemanticSchemas extends SpecialPage {
 				);
 
 				try {
-					$this->templateGenerator->generateAllTemplates(
+					$templateResult = $this->templateGenerator->generateAllTemplates(
 						$category, $resolver
 					);
 					$this->formGenerator->generateAndSaveAllForms( $effective, $resolver );
+					foreach ( $templateResult['warnings'] as $warning ) {
+						$output->addHTML( Html::element(
+							'div',
+							[ 'class' => 'semanticschemas-progress-item semanticschemas-warning' ],
+							$warning
+						) );
+					}
 
-					$successCount++;
+					if ( $templateResult['success'] ) {
+						$successCount++;
+					} else {
+						$output->addHTML( Html::element(
+							'div',
+							[ 'class' => 'semanticschemas-progress-item semanticschemas-error' ],
+							$this->msg( 'semanticschemas-generate-category-error' )
+								->params( $name, implode( ', ', $templateResult['errors'] ) )
+								->text()
+						) );
+					}
 				} catch ( \Exception $e ) {
 					wfLogWarning( "SemanticSchemas generate failed for category '$name': " . $e->getMessage() );
 					$output->addHTML(

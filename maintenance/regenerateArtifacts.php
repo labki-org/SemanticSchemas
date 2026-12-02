@@ -88,7 +88,10 @@ class RegenerateArtifacts extends Maintenance {
 
 		$result = $templateGenerator->generateAllTemplates( $category, $resolver );
 		if ( $result['success'] ) {
-			$this->output( "  ✓ Generated semantic and dispatcher templates\n" );
+			$this->output( "  ✓ Generated templates (display: {$result['display']})\n" );
+			foreach ( $result['warnings'] as $warning ) {
+				$this->output( "  ! $warning\n" );
+			}
 		} else {
 			$this->output( "  ✗ Template generation failed\n" );
 			foreach ( $result['errors'] as $error ) {

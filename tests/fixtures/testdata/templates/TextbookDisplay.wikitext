@@ -9,10 +9,10 @@
 {{Category/property-row | prop=Has genre           | value={{{has_genre|}}}}}
 {{Category/property-row | prop=Has tag             | value={{{has_tag|}}}}}
 {{Category/property-row | prop=Is available        | value={{{is_available|}}}}}
-{{Category/table-footer | category={{{category|Textbook}}} | subobjects=no | backlinks=no}}
+{{Category/table-footer}}
 </div></includeonly><noinclude>
-Custom display template for Category:Textbook (Level 3 example; see
-docs/user-guide/customizing-display.md). Hero fields use direct
-`{{{has_*|}}}` param access; the Details table composes primitives
-with `prop=` for dynamic label resolution.
+Custom display template for Category:Textbook (see
+docs/user-guide/customizing-display.md). It receives every Textbook
+field as a named parameter. The Details table reuses the shipped
+Category/* templates, with `prop=` looking up each row's label.
 </noinclude>

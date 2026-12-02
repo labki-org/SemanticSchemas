@@ -58,11 +58,17 @@ bash tests/scripts/run-docker-tests.sh unit --filter SchemaLoader
 docker compose logs -f wiki
 ```
 
-### Populate Test Data
-To seed the wiki with test properties, templates, and forms:
+### Load Test Data
+`tests/fixtures/testdata` holds a small Library/Books schema with
+example pages, custom display templates and subobjects. It is not
+loaded by default. To load it, start the containers with
+`SEMANTICSCHEMAS_TESTDATA=1`, run the update, and regenerate:
 ```bash
-bash tests/scripts/populate_test_data.sh
+SEMANTICSCHEMAS_TESTDATA=1 docker compose up -d
+docker compose exec wiki php maintenance/run.php update --quick
+docker compose exec wiki php /mw-user-extensions/SemanticSchemas/maintenance/regenerateArtifacts.php
 ```
+The wiki's Main Page then lists what each example page shows.
 
 ### Check Extension Status
 ```bash

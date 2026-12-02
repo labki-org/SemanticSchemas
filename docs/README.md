@@ -19,10 +19,11 @@ For administrators and end users:
   - Subobject types (categories declared with a `Subobject field`)
   - Examples and best practices
 
-- **[Customizing Category Display](user-guide/customizing-display.md)** - How the layered template system renders category pages, and how to override at three levels
-  - Per-field value renderers via `Has render template`
-  - Fully custom displays via `Has display template`
-  - Reference for the `Property/`, `Category/property-row`, `Category/backlink-row`, `Category/subobject-list` primitives
+- **[Customizing Category Display](user-guide/customizing-display.md)** - How pages show their data, and how to change it
+  - Table, sidebox or no display, and Backlinks sections
+  - Editing the generated `<Category>/display` template
+  - Fully custom displays via `Has display template` and `Has subobject display template`
+  - Reference for the shipped `Category/*` and `Property/Page` templates
 
 - **[Hierarchy Visualization Guide](user-guide/hierarchy-visualization.md)** - Complete guide to visualizing category inheritance
   - Using the Special page interface

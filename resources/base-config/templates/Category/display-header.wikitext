@@ -10,6 +10,6 @@ Visual styling (background, alignment) lives in
 Parameters:
 * category - The category name (without namespace prefix). Required.
 * label    - Optional baked display label. When set, skips the
-             `#show:Category:X|?Display label` lookup. Auto-generated
-             dispatcher templates pass this.
+             `#show:Category:X|?Display label` lookup. Generated
+             display templates pass this.
 </noinclude>

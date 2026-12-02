@@ -12,6 +12,7 @@ use MediaWikiIntegrationTestCase;
 
 /**
  * @covers \MediaWiki\Extension\SemanticSchemas\Generator\TemplateGenerator
+ * @group Database
  */
 class TemplateGeneratorTest extends MediaWikiIntegrationTestCase {
 	private TemplateGenerator $generator;
@@ -23,8 +24,11 @@ class TemplateGeneratorTest extends MediaWikiIntegrationTestCase {
 		$language->method( 'getFormattedNsText' )
 			->willReturn( 'Category' );
 
+		$pageCreator = $this->createMock( PageCreator::class );
+		$pageCreator->method( 'createOrUpdatePage' )->willReturn( true );
+
 		$this->generator = new TemplateGenerator(
-			$this->createMock( PageCreator::class ),
+			$pageCreator,
 			$this->createMock( WikiPropertyStore::class ),
 			$language
 		);
@@ -35,7 +39,26 @@ class TemplateGeneratorTest extends MediaWikiIntegrationTestCase {
 		$resolver = new InheritanceResolver( [ 'Person' => $category ] );
 		$result = $this->generator->generateAllTemplates( $category, $resolver );
 
+		$this->assertSame( [], $result['errors'] );
 		$this->assertTrue( $result['success'] );
-		$this->assertEmpty( $result['errors'] );
+		$this->assertSame( 'created', $result['display'] );
+	}
+
+	public function testGenerateAllTemplatesReportsFailedDisplayWrite(): void {
+		$pageCreator = $this->createMock( PageCreator::class );
+		$pageCreator->method( 'createOrUpdatePage' )->willReturn( false );
+		$language = $this->createMock( Language::class );
+		$language->method( 'getFormattedNsText' )->willReturn( 'Category' );
+		$generator = new TemplateGenerator(
+			$pageCreator, $this->createMock( WikiPropertyStore::class ), $language
+		);
+
+		$category = new CategoryModel( 'Person' );
+		$result = $generator->generateAllTemplates(
+			$category, new InheritanceResolver( [ 'Person' => $category ] )
+		);
+
+		$this->assertFalse( $result['success'] );
+		$this->assertSame( 'error', $result['display'] );
 	}
 }

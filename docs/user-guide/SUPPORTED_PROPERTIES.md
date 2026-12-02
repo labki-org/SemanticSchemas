@@ -67,14 +67,37 @@ Fields are declared using subobjects on the category page. Property fields use `
 
 #### `Property:Has display format`
 - **Type:** Text
-- **Purpose:** Controls how properties are rendered in the display template
+- **Purpose:** Layout of the generated `<Category>/display` template
 - **Allowed Values:**
-  - `Table` (default) - All properties in a single HTML table
-  - `Sidebox` - Properties in a right-aligned infobox table
+  - `table` (default) - All fields in one table
+  - `sidebox` - The same table floating at the right
+  - `none` - No display
 - **Example:**
   ```wiki
-  [[Has display format::Table]]
+  [[Has display format::sidebox]]
   ```
+
+#### `Property:Has display template`
+- **Type:** Page (Template namespace)
+- **Purpose:** A template that displays pages of this category in place of the generated one. It receives every field as a named parameter (`has_title`, …). Takes precedence over `Has display format`.
+- **Example:**
+  ```wiki
+  [[Has display template::Template:BookCard]]
+  ```
+
+#### `Property:Has subobject display template`
+- **Type:** Page (Template namespace)
+- **Purpose:** Set on a subobject category. A template that shows all of a page's subobjects of this category, in place of the default section. It receives `category=` and `page=` and runs its own query.
+
+#### `Property:Show backlinks for`
+- **Type:** Page (Property namespace), multiple values
+- **Purpose:** Adds a Backlinks section listing the pages that point to this one through each property.
+- **Example:**
+  ```wiki
+  [[Show backlinks for::Property:Has author]]
+  ```
+
+See [Customizing Category Display](customizing-display.md) for how these fit together.
 
 ### Complete Category Example
 
@@ -84,7 +107,7 @@ Category:Person
 <!-- SemanticSchemas Start -->
 [[Display label::Person]]
 [[Has description::Represents a person in the system]]
-[[Has display format::Table]]
+[[Has display format::table]]
 {{#subobject:
  |@category=Property field
  | For property = Property:Has full name
@@ -197,13 +220,13 @@ Property pages support the following semantic properties to define their schema:
 
 ### Display Configuration
 
-How a property's value is rendered is controlled per-field on the
-**owning category's `Property field` declaration**, not on the property
-itself. Set `has_render_template` on the field subobject to point at a
-shipped value renderer (`Property/Page`, `Property/Email`,
-`Property/Link`) or a custom one. See
-[Customizing Category Display](customizing-display.md) for the full
-walkthrough.
+Generated displays show each field's value as stored, and Page values
+as links. A property with `Is hidden = true` is stored but not shown,
+and its `Inverse property label` labels its row in the Backlinks
+section of the pages it points to. To show a value differently (as a
+`mailto:` link, say), give the category its own display template or
+edit its generated `/display` template. See
+[Customizing Category Display](customizing-display.md).
 
 ### Complete Property Example
 
@@ -305,7 +328,7 @@ This ensures that:
 2. **Document everything:** Use `Has description` to explain purpose
 3. **Leverage inheritance:** Use parent categories to share common properties
 4. **Validate constraints:** Use enumeration values or category restrictions for data quality
-5. **Customize rendering at the field level:** When a property needs special rendering (`mailto:` link, external URL, etc.), set `has_render_template` on the `Property field` subobject — see [Customizing Category Display](customizing-display.md).
+5. **Customize display per category:** When values need special rendering (`mailto:` link, external URL, etc.), edit the category's `/display` template or give it a display template of its own — see [Customizing Category Display](customizing-display.md).
 
 ---
 

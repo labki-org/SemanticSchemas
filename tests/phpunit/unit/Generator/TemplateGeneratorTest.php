@@ -145,11 +145,26 @@ class TemplateGeneratorTest extends TestCase {
 	 * ========================================================================= */
 
 	/**
-	 * Helper: generate dispatcher for a single category (no inheritance).
+	 * Helper: generate the dispatcher for a single category (no inheritance).
 	 */
-	private function generateDispatcher( CategoryModel $category ): string {
+	private function generateDispatcher(
+		CategoryModel $category,
+		?TemplateGenerator $generator = null
+	): string {
+		$resolver = new InheritanceResolver( [ $category->getName() => $category ] );
+		$effective = $resolver->getEffectiveCategory( $category->getName() );
+		return ( $generator ?? $this->generator )->generateDispatcherTemplate( $effective, $resolver );
+	}
+
+	/**
+	 * Helper: generate the display template for a single category.
+	 */
+	private function generateDisplay(
+		CategoryModel $category,
+		?TemplateGenerator $generator = null
+	): string {
 		$effective = new EffectiveCategoryModel( $category->getName(), $category->toArray() );
-		return $this->generator->generateDispatcherTemplate( $effective );
+		return ( $generator ?? $this->generator )->generateDisplayTemplate( $effective );
 	}
 
 	public function testGenerateDispatcherTemplateReturnsString(): void {
@@ -173,42 +188,7 @@ class TemplateGeneratorTest extends TestCase {
 		$this->assertStringContainsString( '{{Person/semantic', $result );
 	}
 
-	public function testGenerateDispatcherTemplateCallsDynamicDisplay(): void {
-		$category = new CategoryModel( 'Person' );
-		$result = $this->generateDispatcher( $category );
-
-		$this->assertStringContainsString( "{{Category/table-header\n | category=Person", $result );
-		$this->assertStringContainsString( "{{Category/table-footer\n | category=Person", $result );
-	}
-
-	public function testDispatcherBakesEffectiveLabelIntoHeaderCall(): void {
-		$category = new CategoryModel( 'Person', [
-			'label' => 'Human being',
-		] );
-		$result = $this->generateDispatcher( $category );
-
-		$this->assertStringContainsString( ' | label=Human being', $result );
-	}
-
-	public function testDispatcherEmitsOneExplicitPropertyRowPerField(): void {
-		$category = new CategoryModel( 'Person', [
-			'properties' => [
-				new FieldModel( 'Has name', true, FieldModel::TYPE_PROPERTY ),
-				new FieldModel( 'Has email', false, FieldModel::TYPE_PROPERTY ),
-			],
-		] );
-		$result = $this->generateDispatcher( $category );
-
-		// Alphabetical by param name: has_email, has_name. Row order in the
-		// generated table must match.
-		$emailPos = strpos( $result, '{{Category/property-row | label=Email' );
-		$namePos = strpos( $result, '{{Category/property-row | label=Name' );
-		$this->assertNotFalse( $emailPos, 'Email row should be emitted' );
-		$this->assertNotFalse( $namePos, 'Name row should be emitted' );
-		$this->assertLessThan( $namePos, $emailPos, 'Rows emitted in sorted order' );
-	}
-
-	public function testDispatcherBakesValueExpressionIntoPropertyRow(): void {
+	public function testDispatcherCallsGeneratedDisplayTemplateByDefault(): void {
 		$category = new CategoryModel( 'Person', [
 			'properties' => [
 				new FieldModel( 'Has name', true, FieldModel::TYPE_PROPERTY ),
@@ -217,194 +197,44 @@ class TemplateGeneratorTest extends TestCase {
 		$result = $this->generateDispatcher( $category );
 
 		$this->assertStringContainsString(
-			'{{Category/property-row | label=Name | value={{{has_name|}}}}}',
-			$result
+			"{{Person/display\n | has_name = {{{has_name|}}}\n}}",
+			$result,
+			'the display template receives every field as a named parameter'
 		);
+		$this->assertStringNotContainsString( 'Category/table-header', $result );
 	}
 
-	public function testDispatcherBakesLabelFallbackIntoPropertyRow(): void {
-		// With no WikiPropertyStore-resolved label, the label falls back to
-		// NamingHelper::generatePropertyLabel ("Has name" → "Name"), baked
-		// directly into the property-row call's label= param.
+	public function testDispatcherCallsCustomDisplayTemplateInsteadOfGenerated(): void {
 		$category = new CategoryModel( 'Person', [
 			'properties' => [
 				new FieldModel( 'Has name', true, FieldModel::TYPE_PROPERTY ),
 			],
+			'display' => [ 'template' => 'Template:PersonCard', 'format' => 'sidebox' ],
 		] );
 		$result = $this->generateDispatcher( $category );
 
-		$this->assertStringContainsString(
-			'{{Category/property-row | label=Name |',
-			$result
-		);
+		$this->assertStringContainsString( "{{PersonCard\n | has_name = {{{has_name|}}}\n}}", $result );
+		$this->assertStringNotContainsString( 'Person/display', $result );
 	}
 
-	public function testDispatcherEmitsNoPropertyRowsWhenNoFields(): void {
-		$category = new CategoryModel( 'Person' );
-		$result = $this->generateDispatcher( $category );
-
-		$this->assertStringNotContainsString( '{{Category/property-row', $result );
-		// Header + footer are still emitted — only the row list is empty.
-		$this->assertStringContainsString( '{{Category/table-header', $result );
-		$this->assertStringContainsString( '{{Category/table-footer', $result );
-	}
-
-	public function testDispatcherWrapsValueInFieldRenderTemplateWhenSet(): void {
+	public function testDispatcherOmitsDisplayWhenFormatIsNone(): void {
 		$category = new CategoryModel( 'Person', [
-			'properties' => [
-				new FieldModel( 'Has email', false, FieldModel::TYPE_PROPERTY, 'Property/Email' ),
-			],
+			'display' => [ 'format' => 'none' ],
 		] );
 		$result = $this->generateDispatcher( $category );
 
-		$this->assertStringContainsString(
-			'{{Category/property-row | label=Email'
-				. ' | value={{Property/Email | value={{{has_email|}}} }}}}',
-			$result,
-			'fields with a render template wrap the value inside the template'
-		);
+		$this->assertStringNotContainsString( 'Person/display', $result );
 	}
 
-	public function testDispatcherEmitsBareValueWhenNoRenderTemplate(): void {
-		$category = new CategoryModel( 'Person', [
-			'properties' => [
-				new FieldModel( 'Has name', true, FieldModel::TYPE_PROPERTY ),
-			],
+	public function testCustomDisplayTemplateSurvivesInheritanceResolution(): void {
+		$parent = new CategoryModel( 'Agent', [
+			'display' => [ 'template' => 'Template:AgentCard' ],
 		] );
-		$result = $this->generateDispatcher( $category );
+		$child = new CategoryModel( 'Person', [ 'parents' => [ 'Agent' ] ] );
+		$resolver = new InheritanceResolver( [ 'Agent' => $parent, 'Person' => $child ] );
+		$effective = $resolver->getEffectiveCategory( 'Person' );
 
-		$this->assertStringContainsString(
-			'{{Category/property-row | label=Name | value={{{has_name|}}}}}',
-			$result
-		);
-	}
-
-	public function testDispatcherUsesPropertyRenderTemplateWhenFieldHasNone(): void {
-		$gen = $this->generatorWithProperties( [
-			'Has email' => new PropertyModel( 'Has email', [
-				'datatype' => 'Email',
-				'renderTemplate' => 'Property/Email',
-			] ),
-		] );
-
-		$category = new CategoryModel( 'Person', [
-			'properties' => [
-				new FieldModel( 'Has email', false, FieldModel::TYPE_PROPERTY ),
-			],
-		] );
-		$effective = new EffectiveCategoryModel( $category->getName(), $category->toArray() );
-		$result = $gen->generateDispatcherTemplate( $effective );
-
-		$this->assertStringContainsString(
-			' | value={{Property/Email | value={{{has_email|}}} }}',
-			$result,
-			'property-level Has render template is used when field sets none'
-		);
-	}
-
-	public function testDispatcherFieldRenderTemplateOverridesPropertyLevel(): void {
-		$gen = $this->generatorWithProperties( [
-			'Has email' => new PropertyModel( 'Has email', [
-				'datatype' => 'Email',
-				'renderTemplate' => 'Property/Email',
-			] ),
-		] );
-
-		$category = new CategoryModel( 'Person', [
-			'properties' => [
-				new FieldModel(
-					'Has email',
-					false,
-					FieldModel::TYPE_PROPERTY,
-					'Property/ObfuscatedEmail'
-				),
-			],
-		] );
-		$effective = new EffectiveCategoryModel( $category->getName(), $category->toArray() );
-		$result = $gen->generateDispatcherTemplate( $effective );
-
-		$this->assertStringContainsString(
-			' | value={{Property/ObfuscatedEmail | value={{{has_email|}}} }}',
-			$result,
-			'field-level has_render_template overrides property-level default'
-		);
-		$this->assertStringNotContainsString( '{{Property/Email |', $result );
-	}
-
-	public function testDispatcherPropertyRenderTemplateBeatsPageTypeDefault(): void {
-		$gen = $this->generatorWithProperties( [
-			'Has author' => new PropertyModel( 'Has author', [
-				'datatype' => 'Page',
-				'renderTemplate' => 'Property/AuthorCard',
-			] ),
-		] );
-
-		$category = new CategoryModel( 'Book', [
-			'properties' => [
-				new FieldModel( 'Has author', true, FieldModel::TYPE_PROPERTY ),
-			],
-		] );
-		$effective = new EffectiveCategoryModel( $category->getName(), $category->toArray() );
-		$result = $gen->generateDispatcherTemplate( $effective );
-
-		$this->assertStringContainsString(
-			'{{Property/AuthorCard | value=',
-			$result,
-			'property-level render template wins over the Page-type Property/Page default'
-		);
-		$this->assertStringNotContainsString( '{{Property/Page |', $result );
-	}
-
-	public function testDispatcherSkipsHiddenPropertiesFromDisplayBake(): void {
-		$hiddenProp = new PropertyModel( 'Has sort order', [
-			'datatype' => 'Number',
-			'hidden' => true,
-		] );
-		$visibleProp = new PropertyModel( 'Has name', [
-			'datatype' => 'Text',
-		] );
-
-		$propertyStore = $this->createMock( WikiPropertyStore::class );
-		$propertyStore->method( 'readProperty' )->willReturnMap( [
-			[ 'Has sort order', $hiddenProp ],
-			[ 'Has name', $visibleProp ],
-		] );
-
-		$language = $this->createMock( Language::class );
-		$language->method( 'getFormattedNsText' )->willReturn( 'Category' );
-
-		$generator = new TemplateGenerator(
-			$this->createMock( PageCreator::class ),
-			$propertyStore,
-			$language
-		);
-
-		$category = new CategoryModel( 'Chapter', [
-			'properties' => [
-				new FieldModel( 'Has name', true, FieldModel::TYPE_PROPERTY ),
-				new FieldModel( 'Has sort order', false, FieldModel::TYPE_PROPERTY ),
-			],
-		] );
-		$effective = new EffectiveCategoryModel( $category->getName(), $category->toArray() );
-		$result = $generator->generateDispatcherTemplate( $effective );
-
-		// Visible property gets a property-row; hidden property is skipped
-		// from display (but still present in the semantic template, where
-		// it's needed for storage).
-		$this->assertStringContainsString(
-			'{{Category/property-row | label=Name | value=',
-			$result
-		);
-		$this->assertStringNotContainsString(
-			'{{Category/property-row | label=Sort order',
-			$result
-		);
-		$this->assertStringNotContainsString(
-			' | value={{{has_sort_order|}}}',
-			$result,
-			'hidden property must not appear as a property-row value'
-		);
-		$this->assertStringContainsString( 'has_sort_order = {{{has_sort_order|}}}', $result );
+		$this->assertSame( 'AgentCard', TemplateGenerator::getDisplayTemplateName( $effective ) );
 	}
 
 	public function testGenerateDispatcherTemplatePassesParameters(): void {
@@ -415,7 +245,6 @@ class TemplateGeneratorTest extends TestCase {
 		] );
 
 		$result = $this->generateDispatcher( $category );
-		// Should pass parameter to sub-templates
 		$this->assertStringContainsString( '| has_name = {{{has_name|}}}', $result );
 	}
 
@@ -425,7 +254,177 @@ class TemplateGeneratorTest extends TestCase {
 		$category = $this->createMock( EffectiveCategoryModel::class );
 		$category->method( 'getName' )->willReturn( '' );
 
-		$this->generator->generateDispatcherTemplate( $category );
+		$this->generator->generateDispatcherTemplate( $category, new InheritanceResolver( [] ) );
+	}
+
+	/* =========================================================================
+	 * DISPLAY TEMPLATE GENERATION
+	 * ========================================================================= */
+
+	public function testDisplayTemplateCarriesRegenerationMarker(): void {
+		$result = $this->generateDisplay( new CategoryModel( 'Person' ) );
+
+		$this->assertStringContainsString( TemplateGenerator::DISPLAY_MARKER, $result );
+		$this->assertStringStartsWith( '<noinclude>', $result, 'the marker must not be transcluded' );
+	}
+
+	public function testDisplayTemplateUsesTableFormatByDefault(): void {
+		$result = $this->generateDisplay( new CategoryModel( 'Person', [ 'label' => 'Human being' ] ) );
+
+		$this->assertStringContainsString(
+			"{{Category/table-header\n | category=Person\n | label=Human being\n}}",
+			$result
+		);
+		$this->assertStringContainsString( '{{Category/table-footer}}</includeonly>', $result );
+	}
+
+	public function testDisplayTemplateUsesSideboxFormatWhenConfigured(): void {
+		$result = $this->generateDisplay( new CategoryModel( 'Person', [
+			'display' => [ 'format' => 'sidebox' ],
+		] ) );
+
+		$this->assertStringContainsString( '{{Category/sidebox-header', $result );
+		$this->assertStringContainsString( '{{Category/sidebox-footer}}', $result );
+	}
+
+	public function testDisplayTemplateEmitsOneRowPerFieldInSortedOrder(): void {
+		$result = $this->generateDisplay( new CategoryModel( 'Person', [
+			'properties' => [
+				new FieldModel( 'Has name', true, FieldModel::TYPE_PROPERTY ),
+				new FieldModel( 'Has email', false, FieldModel::TYPE_PROPERTY ),
+			],
+		] ) );
+
+		// With no property page, the label falls back to the generated one.
+		$emailPos = strpos( $result, '{{Category/property-row | label=Email | value={{{has_email|}}}}}' );
+		$namePos = strpos( $result, '{{Category/property-row | label=Name | value={{{has_name|}}}}}' );
+		$this->assertNotFalse( $emailPos );
+		$this->assertNotFalse( $namePos );
+		$this->assertLessThan( $namePos, $emailPos );
+	}
+
+	public function testDisplayTemplateHasNoRowsWhenNoFields(): void {
+		$result = $this->generateDisplay( new CategoryModel( 'Person' ) );
+
+		$this->assertStringNotContainsString( '{{Category/property-row', $result );
+		$this->assertStringContainsString( '{{Category/table-header', $result );
+	}
+
+	public function testDisplayTemplateLinksPageValues(): void {
+		$gen = $this->generatorWithProperties( [
+			'Has author' => new PropertyModel( 'Has author', [ 'datatype' => 'Page' ] ),
+		] );
+		$result = $this->generateDisplay( new CategoryModel( 'Book', [
+			'properties' => [
+				new FieldModel( 'Has author', true, FieldModel::TYPE_PROPERTY ),
+			],
+		] ), $gen );
+
+		$this->assertStringContainsString(
+			'| value={{Property/Page | value={{{has_author|}}} }}}}',
+			$result
+		);
+	}
+
+	public function testDisplayTemplateSkipsHiddenProperties(): void {
+		$gen = $this->generatorWithProperties( [
+			'Has sort order' => new PropertyModel( 'Has sort order', [ 'datatype' => 'Number', 'hidden' => true ] ),
+			'Has name' => new PropertyModel( 'Has name', [ 'datatype' => 'Text' ] ),
+		] );
+		$category = new CategoryModel( 'Chapter', [
+			'properties' => [
+				new FieldModel( 'Has name', true, FieldModel::TYPE_PROPERTY ),
+				new FieldModel( 'Has sort order', false, FieldModel::TYPE_PROPERTY ),
+			],
+		] );
+
+		$display = $this->generateDisplay( $category, $gen );
+		$this->assertStringContainsString( '{{{has_name|}}}', $display );
+		$this->assertStringNotContainsString( 'has_sort_order', $display );
+
+		// The value is still stored and still passed to the display template.
+		$this->assertStringContainsString(
+			'has_sort_order = {{{has_sort_order|}}}',
+			$this->generateDispatcher( $category, $gen )
+		);
+	}
+
+	public function testDisplayTemplateBacklinksRunOneQueryPerProperty(): void {
+		$gen = $this->generatorWithProperties( [
+			'Has author' => new PropertyModel( 'Has author', [
+				'datatype' => 'Page',
+				'inverseLabel' => 'Authored',
+			] ),
+		] );
+		$result = $this->generateDisplay( new CategoryModel( 'Person', [
+			'backlinksFor' => [ 'Has author', 'Has reviewer' ],
+		] ), $gen );
+
+		$this->assertStringContainsString(
+			"{{Category/table-footer | backlink_section={{Category/backlinks | rows=\n"
+				. '{{Category/property-row | label=Authored'
+				. ' | value={{#ask: [[Has author::{{FULLPAGENAME}}]] | format=list }}}}' . "\n"
+				. '{{Category/property-row | label=Has reviewer'
+				. ' | value={{#ask: [[Has reviewer::{{FULLPAGENAME}}]] | format=list }}}}' . "\n"
+				. '}}}}</includeonly>',
+			$result
+		);
+		$this->assertSame( 2, substr_count( $result, '#ask' ) );
+	}
+
+	public function testDisplayTemplateHasNoBacklinksSectionWhenNoneDeclared(): void {
+		$result = $this->generateDisplay( new CategoryModel( 'Person' ) );
+
+		$this->assertStringNotContainsString( 'backlink', $result );
+		$this->assertStringNotContainsString( '#ask', $result );
+	}
+
+	public function testDisplayTemplateNameFollowsPrecedence(): void {
+		$name = static fn ( array $data ) => TemplateGenerator::getDisplayTemplateName(
+			new EffectiveCategoryModel( 'Person', $data )
+		);
+
+		$this->assertSame( 'Person/display', $name( [] ) );
+		$this->assertSame( 'Person/display', $name( [ 'display' => [ 'format' => 'sidebox' ] ] ) );
+		$this->assertNull( $name( [ 'display' => [ 'format' => 'none' ] ] ) );
+		$this->assertSame( 'Card', $name( [ 'display' => [ 'template' => 'Template:Card', 'format' => 'none' ] ] ) );
+	}
+
+	/**
+	 * Helper: a generator whose PageCreator holds one existing page.
+	 */
+	private function generatorWithExistingDisplay( ?string $content ): array {
+		$pageCreator = $this->createMock( PageCreator::class );
+		$pageCreator->method( 'getPageContent' )->willReturn( $content );
+		$language = $this->createMock( Language::class );
+		$language->method( 'getFormattedNsText' )->willReturn( 'Category' );
+		$gen = new TemplateGenerator( $pageCreator, $this->createMock( WikiPropertyStore::class ), $language );
+		return [ $gen, $pageCreator ];
+	}
+
+	public function testDisplayIsRegenerableOnlyWhileMarkerPresent(): void {
+		$title = $this->createMock( \MediaWiki\Title\Title::class );
+
+		[ $gen ] = $this->generatorWithExistingDisplay( "<noinclude>" . TemplateGenerator::DISPLAY_MARKER );
+		$this->assertTrue( $gen->isDisplayRegenerable( $title ) );
+
+		[ $gen ] = $this->generatorWithExistingDisplay( '{| class="wikitable" ... customized' );
+		$this->assertFalse( $gen->isDisplayRegenerable( $title ) );
+
+		[ $gen ] = $this->generatorWithExistingDisplay( null );
+		$this->assertFalse( $gen->isDisplayRegenerable( $title ) );
+	}
+
+	public function testDisplayIsNotGeneratedForCustomOrNoneDisplays(): void {
+		[ $gen, $pageCreator ] = $this->generatorWithExistingDisplay( null );
+		$pageCreator->expects( $this->never() )->method( 'createOrUpdatePage' );
+
+		$this->assertSame( 'none', $gen->generateDisplayTemplateIfAllowed(
+			new EffectiveCategoryModel( 'Person', [ 'display' => [ 'template' => 'Card' ] ] )
+		) );
+		$this->assertSame( 'none', $gen->generateDisplayTemplateIfAllowed(
+			new EffectiveCategoryModel( 'Person', [ 'display' => [ 'format' => 'none' ] ] )
+		) );
 	}
 
 	/* =========================================================================
@@ -673,14 +672,11 @@ class TemplateGeneratorTest extends TestCase {
 		$resolver = new InheritanceResolver( $categoryMap );
 		$effective = $resolver->getEffectiveCategory( 'Student' );
 
-		$result = $this->generator->generateDispatcherTemplate( $effective );
+		$result = $this->generator->generateDispatcherTemplate( $effective, $resolver );
 
 		$this->assertStringContainsString( '{{Student/semantic', $result );
 		$this->assertStringNotContainsString( '{{Person/semantic', $result );
-		$this->assertStringContainsString(
-			"{{Category/table-header\n | category=Student",
-			$result
-		);
+		$this->assertStringContainsString( "{{Student/display\n | has_email = {{{has_email|}}}", $result );
 		$this->assertStringContainsString( '[[Category:Student]]', $result );
 	}
 
@@ -717,73 +713,6 @@ class TemplateGeneratorTest extends TestCase {
 		$this->assertStringContainsString( 'name', $parentCall );
 		// Student's own #set should not repeat Person's properties
 		$this->assertStringNotContainsString( 'Has name = ', $studentSemantic );
-	}
-
-	public function testDispatcherUsesSideboxFormatWhenConfigured(): void {
-		$category = new CategoryModel( 'Person', [
-			'display' => [ 'format' => 'sidebox' ],
-		] );
-		$result = $this->generateDispatcher( $category );
-
-		$this->assertStringContainsString(
-			"{{Category/sidebox-header\n | category=Person",
-			$result
-		);
-		$this->assertStringContainsString( '{{Category/sidebox-footer', $result );
-		$this->assertStringNotContainsString( '{{Category/table-header', $result );
-	}
-
-	public function testDispatcherSkipsFormatTemplateWhenNone(): void {
-		$category = new CategoryModel( 'Person', [
-			'properties' => [
-				new FieldModel( 'Has name', true, FieldModel::TYPE_PROPERTY ),
-			],
-			'display' => [ 'format' => 'none' ],
-		] );
-		$result = $this->generateDispatcher( $category );
-
-		$this->assertStringNotContainsString( '{{Category/table', $result );
-		$this->assertStringNotContainsString( '{{Category/sidebox', $result );
-	}
-
-	public function testDispatcherCustomTemplateSuppressesFormat(): void {
-		$category = new CategoryModel( 'Person', [
-			'properties' => [
-				new FieldModel( 'Has name', true, FieldModel::TYPE_PROPERTY ),
-			],
-			'display' => [ 'template' => 'Template:Person/custom' ],
-		] );
-		$effective = new EffectiveCategoryModel( $category->getName(), $category->toArray() );
-		$result = $this->generator->generateDispatcherTemplate( $effective );
-
-		// Custom template wins: format block is suppressed even though
-		// Has display format defaults to table.
-		$this->assertStringNotContainsString( '{{Category/table', $result );
-		$this->assertStringNotContainsString( '{{Category/sidebox', $result );
-		$this->assertStringContainsString( '{{Person/custom', $result );
-	}
-
-	public function testDispatcherCustomTemplateSurvivesInheritanceResolution(): void {
-		$parent = new CategoryModel( 'Person', [
-			'properties' => [
-				new FieldModel( 'Has name', true, FieldModel::TYPE_PROPERTY ),
-			],
-		] );
-		$child = new CategoryModel( 'Student', [
-			'parents' => [ 'Person' ],
-			'properties' => [
-				new FieldModel( 'Has student ID', true, FieldModel::TYPE_PROPERTY ),
-			],
-			'display' => [ 'template' => 'Template:Student/custom' ],
-		] );
-
-		$resolver = new InheritanceResolver( [ 'Person' => $parent, 'Student' => $child ] );
-		$effective = $resolver->getEffectiveCategory( 'Student' );
-		$result = $this->generator->generateDispatcherTemplate( $effective );
-
-		// Inherited custom template still wins over the default format.
-		$this->assertStringNotContainsString( '{{Category/table', $result );
-		$this->assertStringContainsString( '{{Student/custom', $result );
 	}
 
 	public function testSemanticTemplateForwardsOnlyParentEffectiveParams(): void {
@@ -838,7 +767,7 @@ class TemplateGeneratorTest extends TestCase {
 		$this->assertStringContainsString( '[[Category:SemanticSchemas-managed]]', $dispatcher );
 	}
 
-	public function testDispatcherInlinesSubobjectSectionsWhenResolverProvided(): void {
+	public function testDispatcherListsSubobjectsThroughTheirDisplayTemplate(): void {
 		$subCategory = new CategoryModel( 'Address', [
 			'properties' => [
 				new FieldModel( 'Has street', true, FieldModel::TYPE_PROPERTY ),
@@ -863,45 +792,42 @@ class TemplateGeneratorTest extends TestCase {
 		$effective = $resolver->getEffectiveCategory( 'Person' );
 		$dispatcher = $this->generator->generateDispatcherTemplate( $effective, $resolver );
 
-		// Dispatcher emits a projected #ask per subobject type, bypassing the
-		// dynamic Category/subobjects discovery path. Category/table gets
-		// subobjects=no so it doesn't also invoke the nested block.
+		// One #ask per subobject type, rendering each instance through the
+		// subobject category's display template with its values as named args.
 		$this->assertStringContainsString(
 			'{{#ask: [[-Has subobject::{{FULLPAGENAME}}]] [[Category:Address]]',
 			$dispatcher
 		);
 		$this->assertStringContainsString( '| ?Has street=has_street', $dispatcher );
 		$this->assertStringContainsString( '| ?Has city=has_city', $dispatcher );
-		$this->assertStringContainsString( '| template=Address/subobject-row', $dispatcher );
+		$this->assertStringContainsString( '| template=Address/display', $dispatcher );
 		$this->assertStringContainsString( '| named args=yes', $dispatcher );
-		$this->assertStringContainsString( ' | subobjects=no', $dispatcher );
 		// Section heading rides on the #ask's intro= param so it only
 		// renders when results exist (no heading for empty subobject types)
 		// and uses raw HTML so MediaWiki doesn't attach a [edit] link that
 		// would send users to the auto-generated dispatcher template.
 		$this->assertStringContainsString( ' | intro=<h3>Address</h3>', $dispatcher );
 		$this->assertStringNotContainsString( '=== Address ===', $dispatcher );
-		// backlinks defaults to subobjects; dispatcher sets it explicitly.
-		// Category with no `Show backlinks for` gets backlinks=no — skips
-		// the Category/render-reverse call and its initial #show lookup.
-		$this->assertStringContainsString( ' | backlinks=no', $dispatcher );
 	}
 
-	public function testDispatcherOmitsSubobjectSectionsWithoutResolver(): void {
-		$person = new CategoryModel( 'Person', [
+	public function testDispatcherSubobjectRowsFollowSubobjectDisplayChoice(): void {
+		$book = new CategoryModel( 'Book', [
 			'subobjects' => [
-				new FieldModel( 'Address', true, FieldModel::TYPE_SUBOBJECT ),
+				new FieldModel( 'Chapter', false, FieldModel::TYPE_SUBOBJECT ),
+				new FieldModel( 'Note', false, FieldModel::TYPE_SUBOBJECT ),
 			],
 		] );
-		$effective = new EffectiveCategoryModel( 'Person', $person->toArray() );
+		$resolver = new InheritanceResolver( [
+			'Book' => $book,
+			'Chapter' => new CategoryModel( 'Chapter', [ 'display' => [ 'template' => 'Template:ChapterRow' ] ] ),
+			'Note' => new CategoryModel( 'Note', [ 'display' => [ 'format' => 'none' ] ] ),
+		] );
+		$dispatcher = $this->generator->generateDispatcherTemplate(
+			$resolver->getEffectiveCategory( 'Book' ), $resolver
+		);
 
-		// No resolver → no inline subobject sections; Category/table's dynamic
-		// fallback handles them instead (Category/subobjects isn't suppressed).
-		$dispatcher = $this->generator->generateDispatcherTemplate( $effective );
-
-		$this->assertStringNotContainsString( '#ask', $dispatcher );
-		$this->assertStringNotContainsString( '/subobject-row', $dispatcher );
-		$this->assertStringNotContainsString( ' | subobjects=no', $dispatcher );
+		$this->assertStringContainsString( ' | template=ChapterRow', $dispatcher );
+		$this->assertStringNotContainsString( '[[Category:Note]]', $dispatcher, 'no display, no section' );
 	}
 
 	public function testDispatcherSubobjectSectionOmitsSortWhenNoSortOrderField(): void {
@@ -957,8 +883,7 @@ class TemplateGeneratorTest extends TestCase {
 			'properties' => [
 				new FieldModel( 'Has chapter title', true, FieldModel::TYPE_PROPERTY ),
 			],
-			// Category-level default: applies wherever Chapter appears as a
-			// subobject, unless a parent overrides via its Subobject field.
+			// Applies wherever Chapter appears as a subobject.
 			'display' => [ 'subobjectTemplate' => 'ChapterTable' ],
 		] );
 		$book = new CategoryModel( 'Book', [
@@ -978,81 +903,8 @@ class TemplateGeneratorTest extends TestCase {
 			'{{ChapterTable | category=Chapter | page={{FULLPAGENAME}} }}',
 			$dispatcher
 		);
-		$this->assertStringNotContainsString(
-			'template=Chapter/subobject-row',
-			$dispatcher
-		);
-	}
-
-	public function testDispatcherFieldLevelSubobjectTemplateOverridesCategoryLevel(): void {
-		$chapter = new CategoryModel( 'Chapter', [
-			'properties' => [
-				new FieldModel( 'Has chapter title', true, FieldModel::TYPE_PROPERTY ),
-			],
-			'display' => [ 'subobjectTemplate' => 'ChapterTable' ],
-		] );
-		$book = new CategoryModel( 'Book', [
-			'subobjects' => [
-				// Parent-scoped override — Book wants its Chapters in a
-				// different layout than Chapter's own default.
-				new FieldModel(
-					'Chapter', false, FieldModel::TYPE_SUBOBJECT, null, 'BookChapterGrid'
-				),
-			],
-		] );
-		$resolver = new InheritanceResolver( [
-			'Book' => $book,
-			'Chapter' => $chapter,
-		] );
-		$effective = $resolver->getEffectiveCategory( 'Book' );
-
-		$dispatcher = $this->generator->generateDispatcherTemplate( $effective, $resolver );
-
-		$this->assertStringContainsString(
-			'{{BookChapterGrid | category=Chapter | page={{FULLPAGENAME}} }}',
-			$dispatcher
-		);
-		$this->assertStringNotContainsString( 'ChapterTable', $dispatcher );
-	}
-
-	public function testDispatcherRoutesSubobjectThroughCustomDisplayTemplate(): void {
-		$chapter = new CategoryModel( 'Chapter', [
-			'properties' => [
-				new FieldModel( 'Has chapter title', true, FieldModel::TYPE_PROPERTY ),
-			],
-		] );
-		$book = new CategoryModel( 'Book', [
-			'subobjects' => [
-				// Field-level has_subobject_display_template wins over the
-				// default per-subobject /subobject-row pipeline.
-				new FieldModel(
-					'Chapter', false, FieldModel::TYPE_SUBOBJECT, null, 'ChapterTable'
-				),
-			],
-		] );
-		$resolver = new InheritanceResolver( [
-			'Book' => $book,
-			'Chapter' => $chapter,
-		] );
-		$effective = $resolver->getEffectiveCategory( 'Book' );
-
-		$dispatcher = $this->generator->generateDispatcherTemplate( $effective, $resolver );
-
-		// Single template call in place of the #ask pipeline — user's
-		// template takes full control of the subobject section.
-		$this->assertStringContainsString(
-			'{{ChapterTable | category=Chapter | page={{FULLPAGENAME}} }}',
-			$dispatcher
-		);
-		// Default pipeline is suppressed for this subobject type.
-		$this->assertStringNotContainsString(
-			'template=Chapter/subobject-row',
-			$dispatcher
-		);
-		$this->assertStringNotContainsString(
-			'intro=<h3>Chapter</h3>',
-			$dispatcher
-		);
+		$this->assertStringNotContainsString( 'template=Chapter/display', $dispatcher );
+		$this->assertStringNotContainsString( 'intro=<h3>Chapter</h3>', $dispatcher );
 	}
 
 	/**
@@ -1080,38 +932,6 @@ class TemplateGeneratorTest extends TestCase {
 		$this->assertStringContainsString( '@category=Address', $result );
 		$this->assertStringContainsString( 'Has street', $result );
 		$this->assertStringContainsString( 'Has city', $result );
-	}
-
-	/**
-	 * Helper: call the private generateSubobjectRowTemplate method via reflection.
-	 */
-	private function callGenerateSubobjectRowTemplate( EffectiveCategoryModel $sub ): string {
-		$method = new \ReflectionMethod( $this->generator, 'generateSubobjectRowTemplate' );
-		$method->setAccessible( true );
-		return $method->invoke( $this->generator, $sub );
-	}
-
-	public function testSubobjectRowTemplateUsesHeaderFooterPrimitives(): void {
-		$chapter = new CategoryModel( 'Chapter', [
-			'properties' => [
-				new FieldModel( 'Has chapter title', true, FieldModel::TYPE_PROPERTY ),
-			],
-		] );
-		$resolver = new InheritanceResolver( [ 'Chapter' => $chapter ] );
-		$effective = $resolver->getEffectiveCategory( 'Chapter' );
-
-		$result = $this->callGenerateSubobjectRowTemplate( $effective );
-
-		$this->assertStringContainsString( '{{Category/table-header', $result );
-		$this->assertStringContainsString( '{{Category/table-footer', $result );
-		$this->assertStringContainsString( ' | category=Chapter', $result );
-		$this->assertStringContainsString( ' | subobjects=no', $result );
-		$this->assertStringContainsString( ' | backlinks=no', $result );
-		$this->assertStringContainsString(
-			'{{Category/property-row | label=Chapter Title'
-				. ' | value={{{has_chapter_title|}}}}}',
-			$result
-		);
 	}
 
 	public function testSubobjectTemplateIncludesInheritedProperties(): void {

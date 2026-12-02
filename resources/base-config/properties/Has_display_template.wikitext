@@ -1,6 +1,6 @@
 <!-- SemanticSchemas Start -->
 [[Has type::Page]]
-[[Has description::Custom template for rendering a category's page layout. When set, this overrides the display format — the standard Category/table or Category/sidebox call is suppressed and only this template is rendered.]]
+[[Has description::Template that displays pages of this category, in place of the generated Template:<Category>/display. It receives every field as a named parameter. Takes precedence over Has display format.]]
 [[Display label::Category display template]]
 [[Allows value from namespace::Template]]
 <!-- SemanticSchemas End -->

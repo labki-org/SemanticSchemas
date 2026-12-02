@@ -17,6 +17,8 @@ use MediaWiki\Extension\SemanticSchemas\Util\NamingHelper;
  *   - allowedNamespace    (string|null)
  *   - allowsMultipleValues (bool)
  *   - inputType            (string|null) - Explicit PageForms input type override
+ *   - hidden               (bool) - Left out of generated display templates
+ *   - inverseLabel         (string) - Label for the Backlinks row that lists pages pointing here
  */
 class PropertyModel {
 
@@ -34,7 +36,6 @@ class PropertyModel {
 		'inputType' => [ 'Has input type', 'text' ],
 		'hidden' => [ 'Is hidden', 'boolean' ],
 		'inverseLabel' => [ 'Inverse property label', 'text' ],
-		'renderTemplate' => [ 'Has render template', 'template' ],
 	];
 
 	private string $name;
@@ -53,7 +54,6 @@ class PropertyModel {
 
 	private bool $hidden;
 	private string $inverseLabel;
-	private ?string $renderTemplate;
 
 	/* -------------------------------------------------------------------------
 	 * CONSTRUCTOR
@@ -128,12 +128,6 @@ class PropertyModel {
 		$this->inverseLabel = isset( $data['inverseLabel'] )
 			? trim( (string)$data['inverseLabel'] )
 			: '';
-
-		/* -------------------- Render template -------------------- */
-		$rt = $data['renderTemplate'] ?? null;
-		$this->renderTemplate = ( $rt !== null && trim( (string)$rt ) !== '' )
-			? trim( (string)$rt )
-			: null;
 	}
 
 	/* -------------------------------------------------------------------------
@@ -255,13 +249,6 @@ class PropertyModel {
 		return $this->inverseLabel;
 	}
 
-	/**
-	 * Property-level default for the value-render template. Null when not set.
-	 */
-	public function getRenderTemplate(): ?string {
-		return $this->renderTemplate;
-	}
-
 	public function toArray(): array {
 		$data = [
 			'datatype' => $this->datatype,
@@ -274,7 +261,6 @@ class PropertyModel {
 			'inputType' => $this->inputType,
 			'hidden' => $this->hidden ?: null,
 			'inverseLabel' => $this->inverseLabel !== '' ? $this->inverseLabel : null,
-			'renderTemplate' => $this->renderTemplate,
 		];
 
 		// Remove nulls + empty arrays, but preserve boolean false

@@ -202,18 +202,6 @@
 			"options": { "replaceable": true }
 		},
 		{
-			"page": "Property/ObfuscatedEmail",
-			"namespace": "NS_TEMPLATE",
-			"contents": { "importFrom": "templates/Property/ObfuscatedEmail.wikitext" },
-			"options": { "replaceable": true }
-		},
-		{
-			"page": "Property/Stars",
-			"namespace": "NS_TEMPLATE",
-			"contents": { "importFrom": "templates/Property/Stars.wikitext" },
-			"options": { "replaceable": true }
-		},
-		{
 			"page": "ChapterTable",
 			"namespace": "NS_TEMPLATE",
 			"contents": { "importFrom": "templates/ChapterTable.wikitext" },
@@ -235,18 +223,6 @@
 			"page": "ChapterTable/close",
 			"namespace": "NS_TEMPLATE",
 			"contents": { "importFrom": "templates/ChapterTable.close.wikitext" },
-			"options": { "replaceable": true }
-		},
-		{
-			"page": "ChapterCards",
-			"namespace": "NS_TEMPLATE",
-			"contents": { "importFrom": "templates/ChapterCards.wikitext" },
-			"options": { "replaceable": true }
-		},
-		{
-			"page": "ChapterCards/row",
-			"namespace": "NS_TEMPLATE",
-			"contents": { "importFrom": "templates/ChapterCards.row.wikitext" },
 			"options": { "replaceable": true }
 		},
 

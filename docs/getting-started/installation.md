@@ -47,7 +47,7 @@ php maintenance/update.php
 ```
 
 This automatically installs all required base configuration pages via SMW's built-in content importer:
-- **Templates:** `Template:Property/Default`, `Template:Property/Email`, `Template:Property/Link`, `Template:Property/Page`
+- **Templates:** the `Template:Category/*` building blocks used by generated display templates, and `Template:Property/Page`
 - **Properties:** ~24 meta-properties like `Has type`, `Has description`, etc.
 - **Categories:** `Category`, `Property`, `Field`, `Property field`, `Subobject field`, and `SemanticSchemas-managed` meta-categories
 
@@ -102,7 +102,7 @@ To verify the installation was successful:
 4. Verify the base configuration is installed:
    - No "Install Base Configuration" banner should appear on the overview page
    - `Property:Has type` should exist (visit `Special:Browse/Property:Has_type`)
-   - `Template:Property/Default` should exist
+   - `Template:Category/table-header` should exist
    - `Category:Category` should exist
 
 ## Troubleshooting

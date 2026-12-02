@@ -155,10 +155,8 @@ class BaseConfigIntegrityTest extends TestCase {
 		$cases = [];
 		foreach ( glob( "$dir/*.wikitext" ) as $path ) {
 			$filename = basename( $path );
-			// Render templates follow the Property/<Type> naming convention
-			// (capitalized leading letter). Lowercase files under Property/
-			// are general primitives — e.g. Property/value is a wrapper
-			// around #show and takes `prop` + `page`, not `value`.
+			// Value formatters (e.g. Property/Page) are capitalized and take
+			// `value`. Lowercase files would be other helpers.
 			if ( !ctype_upper( $filename[0] ) ) {
 				continue;
 			}
