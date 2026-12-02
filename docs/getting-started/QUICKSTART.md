@@ -5,7 +5,7 @@
 1. **Install the extension:**
    ```bash
    cd /path/to/mediawiki/extensions/
-   git clone [your-repo] SemanticSchemas
+   git clone https://github.com/labki-org/SemanticSchemas.git
    cd SemanticSchemas
    composer install --no-dev
    ```
@@ -24,36 +24,52 @@
 
 ### Step 1: Create Properties
 
-Create Property pages with SMW datatypes:
+Create Property pages with SMW datatypes. SemanticSchemas reads every page in the Property namespace; schema metadata goes between the SemanticSchemas markers:
 
 **Property:Has full name**
 ```
-This is the person's full name.
+<!-- SemanticSchemas Start -->
 [[Has type::Text]]
-[[Category:Properties]]
+[[Has description::The person's full name]]
+[[Display label::Full name]]
+<!-- SemanticSchemas End -->
 ```
 
 **Property:Has email**
 ```
-This is the person's email address.
+<!-- SemanticSchemas Start -->
 [[Has type::Email]]
-[[Category:Properties]]
+[[Has description::The person's email address]]
+<!-- SemanticSchemas End -->
 ```
 
 ### Step 2: Create a Category with Schema Metadata
 
+Each field is a `Property field` subobject on the category page:
+
 **Category:Person**
 ```
-A person in our organization.
-
-<!-- SemanticSchemas Schema Start -->
-=== Required Properties ===
-[[Has required property::Property:Has full name]]
-[[Has required property::Property:Has email]]
-
-=== Optional Properties ===
-[[Has optional property::Property:Has biography]]
-<!-- SemanticSchemas Schema End -->
+<!-- SemanticSchemas Start -->
+[[Has description::A person in our organization]]
+{{#subobject:
+ |@category=Property field
+ | For property = Property:Has full name
+ | Is required = true
+ | Has sort order = 1
+}}
+{{#subobject:
+ |@category=Property field
+ | For property = Property:Has email
+ | Is required = true
+ | Has sort order = 2
+}}
+{{#subobject:
+ |@category=Property field
+ | For property = Property:Has biography
+ | Is required = false
+ | Has sort order = 3
+}}
+<!-- SemanticSchemas End -->
 ```
 
 ### Step 3: Generate Templates and Forms
@@ -71,8 +87,11 @@ php extensions/SemanticSchemas/maintenance/regenerateArtifacts.php --category=Pe
 This creates:
 - `Template:Person/semantic` - Stores semantic data
 - `Template:Person` - Dispatcher template
-- `Template:Person/display` - Display stub (edit freely)
+- `Template:Person/subobject` - Stores one Person as a subobject, for when another category uses Person as a subobject type
+- `Template:Person/display` - Display template stub (see [Customizing Display Templates](#customizing-display-templates))
 - `Form:Person` - PageForms form
+
+Template parameters are named after properties: `Has full name` becomes `has_full_name`.
 
 ## Working with Multiple Inheritance
 
@@ -80,26 +99,31 @@ Create a category with multiple parents:
 
 **Category:GraduateStudent**
 ```
-A graduate student.
-
-<!-- SemanticSchemas Schema Start -->
+<!-- SemanticSchemas Start -->
+[[Has description::A graduate student]]
+{{#subobject:
+ |@category=Property field
+ | For property = Property:Has advisor
+ | Is required = true
+}}
+<!-- SemanticSchemas End -->
 [[Category:Person]]
 [[Category:LabMember]]
-
-=== Required Properties ===
-[[Has required property::Property:Has advisor]]
-<!-- SemanticSchemas Schema End -->
 ```
 
-GraduateStudent will inherit all properties from both Person and LabMember, plus add its own required property "Has advisor".
+GraduateStudent will inherit all fields from both Person and LabMember, plus add its own required field "Has advisor".
 
 ## Common Tasks
 
 ### Add a New Property to Existing Category
 
-Add to the category page:
+Add a field to the category page:
 ```
-[[Has required property::Property:Has phone]]
+{{#subobject:
+ |@category=Property field
+ | For property = Property:Has phone
+ | Is required = false
+}}
 ```
 
 Then regenerate artifacts:
@@ -107,36 +131,29 @@ Then regenerate artifacts:
 php extensions/SemanticSchemas/maintenance/regenerateArtifacts.php --category=Person
 ```
 
+### Add Repeatable Structured Entries (Subobjects)
+
+A category can hold repeatable entries of another category, such as a publication's authors. See [Subobjects at a Glance](../reference/quick-reference.md#subobjects-at-a-glance).
+
 ### Validate Your Ontology
 
-Go to `Special:SemanticSchemas/validate` and click "Run Validation" to check for:
-- Circular dependencies
-- Missing properties
-- Invalid references
-- Unused properties
-
-### Compare Schema with Wiki State
-
-Via Special:SemanticSchemas/diff:
-1. Upload or paste schema
-2. See differences
-3. Apply if desired
+Open `Special:SemanticSchemas/validate`. It checks the current schema and lists errors, such as circular inheritance or references to properties and categories that do not exist, and warnings.
 
 ## Customizing Display Templates
 
-The display template (`Template:Person/display`) is generated as a stub but **never overwritten**. Edit it freely:
+The display template (`Template:Person/display`) is generated as a stub that starts with an `<!-- SemanticSchemas:auto-regenerate ... -->` marker line. While the marker is there, regenerating with `--generate-display` updates it; remove the marker line and your edits are kept from then on:
 
 ```html
 <div class="person-header">
-  <h1>{{{full_name}}}</h1>
-  {{#if:{{{email|}}}|
-    <div class="contact">Email: {{{email}}}</div>
+  <h1>{{{has_full_name}}}</h1>
+  {{#if:{{{has_email|}}}|
+    <div class="contact">Email: {{{has_email}}}</div>
   }}
 </div>
 
 <div class="person-details">
   == Biography ==
-  {{{biography}}}
+  {{{has_biography}}}
 </div>
 ```
 
@@ -144,7 +161,7 @@ The display template (`Template:Person/display`) is generated as a stub but **ne
 
 - **Use validation frequently** - Catch issues early
 - **Don't edit semantic/dispatcher templates** - They're auto-generated
-- **Customize display templates freely** - They're yours to edit
+- **Customize display templates** - Remove the auto-regenerate marker first so your edits are kept
 - **Use meaningful property names** - Start with "Has " for consistency
 - **Document your properties** - Add descriptions on Property pages
 - **Test inheritance carefully** - Multiple parents can be complex
@@ -161,9 +178,9 @@ The display template (`Template:Person/display`) is generated as a stub but **ne
 - Verify SMW is working
 
 **Display looks broken:**
-- Edit Template:Category/display
+- Edit `Template:<Category>/display`
 - Add CSS to MediaWiki:Common.css
-- Check parameter names match
+- Check parameter names match (`Has full name` → `has_full_name`)
 
 ## Getting Help
 

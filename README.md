@@ -98,7 +98,7 @@ php extensions/SemanticSchemas/maintenance/regenerateArtifacts.php --category=Pe
 
 ## Schema Format
 
-Subobjects live in the `Subobject:` namespace. They define structured, repeatable groups of properties (think “Publication Author”, “Funding Line”, etc.) using the same Semantic annotations as categories (`[[Has required property::Property:Foo]]`, `[[Has optional property::Property:Bar]]`). Categories reference these subobjects via `[[Has required subobject::Subobject:Name]]` and `[[Has optional subobject::Subobject:Name]]`. Pages then include the auto-generated `Template:<Category>_<Subobject>` templates to store multiple entries.
+A category's fields are declared on its page with `{{#subobject:|@category=Property field|For property=Property:Has full name|Is required=true}}`. Subobjects (structured, repeatable groups of values such as publication authors or funding lines) are categories too: a category becomes a subobject type when another category declares it with a `Subobject field` (`{{#subobject:|@category=Subobject field|For category=Category:Publication author|Is required=false}}`). Pages store each entry with the generated `Template:<Category>/subobject`, for example `{{Publication author/subobject|has_author=Jane Doe|has_author_order=1}}`, which SMW saves as a subobject in that category. See [Supported Properties](docs/user-guide/SUPPORTED_PROPERTIES.md#subobject-types).
 
 ### JSON Structure
 
@@ -110,10 +110,14 @@ Subobjects live in the `Subobject:` namespace. They define structured, repeatabl
       "parents": [],
       "label": "Person",
       "description": "An individual person",
-      "properties": {
-        "required": ["Has full name", "Has email"],
-        "optional": ["Has biography"]
-      },
+      "properties": [
+        { "name": "Has full name", "required": true },
+        { "name": "Has email", "required": true },
+        { "name": "Has biography", "required": false }
+      ],
+      "subobjects": [
+        { "name": "Publication author", "required": false }
+      ],
       "display": {
         "header": ["Has full name"],
         "sections": [
@@ -131,16 +135,16 @@ Subobjects live in the `Subobject:` namespace. They define structured, repeatabl
           }
         ]
       }
-    }
-  },
-  "subobjects": {
-    "PublicationAuthor": {
-      "label": "Publication Author",
-      "description": "Repeatable author entry",
-      "properties": {
-        "required": ["Has author", "Has author order"],
-        "optional": ["Is co-first author", "Is corresponding author"]
-      }
+    },
+    "Publication author": {
+      "parents": [],
+      "label": "Publication author",
+      "description": "Repeatable author entry, used as a subobject type",
+      "properties": [
+        { "name": "Has author", "required": true },
+        { "name": "Has author order", "required": true },
+        { "name": "Is corresponding author", "required": false }
+      ]
     }
   },
   "properties": {
@@ -171,7 +175,7 @@ For each category, SemanticSchemas generates:
 1. **Template:{Category}/semantic** - Stores semantic data (auto-generated, always overwritten)
 2. **Template:{Category}** - Dispatcher template (auto-generated, always overwritten)
 3. **Template:{Category}/display** - Display template (generated once as stub, never overwritten)
-4. **Template:{Category}_{Subobject}** - One per declared subobject for `{{#subobject:...}}` storage
+4. **Template:{Category}/subobject** - Stores one entry of this category as an SMW subobject; used on pages of any category that declares this one as a subobject type
 5. **Form:{Category}** - PageForms form (auto-generated, always overwritten, including subobject widgets)
 
 ## Multiple Inheritance

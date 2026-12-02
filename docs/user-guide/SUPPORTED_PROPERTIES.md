@@ -1,6 +1,6 @@
 # Supported Semantic Properties
 
-This document outlines all semantic properties supported by SemanticSchemas for Categories, Properties, and Subobjects. These properties are used to define schema metadata and control behavior.
+This document outlines all semantic properties supported by SemanticSchemas for Categories (including categories used as subobject types) and Properties. These properties are used to define schema metadata and control behavior.
 
 ## Categories
 
@@ -82,16 +82,35 @@ Fields are declared using subobjects on the category page. Property fields use `
 Category:Person
 ----
 <!-- SemanticSchemas Start -->
-[[Category:Entity]]
 [[Display label::Person]]
 [[Has description::Represents a person in the system]]
-[[Has required property::Property:Has full name]]
-[[Has required property::Property:Has email]]
-[[Has optional property::Property:Has phone]]
-[[Has optional property::Property:Has website]]
-[[Has optional subobject::Subobject:Publication]]
 [[Has display format::Table]]
+{{#subobject:
+ |@category=Property field
+ | For property = Property:Has full name
+ | Is required = true
+ | Has sort order = 1
+}}
+{{#subobject:
+ |@category=Property field
+ | For property = Property:Has email
+ | Is required = true
+ | Has sort order = 2
+}}
+{{#subobject:
+ |@category=Property field
+ | For property = Property:Has website
+ | Is required = false
+ | Has sort order = 3
+}}
+{{#subobject:
+ |@category=Subobject field
+ | For category = Category:Publication
+ | Is required = false
+ | Has sort order = 4
+}}
 <!-- SemanticSchemas End -->
+[[Category:Entity]]
 ```
 
 ---
@@ -231,66 +250,27 @@ Property:Has email
 
 ---
 
-## Subobjects
+## Subobject types
 
-Subobject pages support the following semantic properties to define their schema:
+There is no separate subobject namespace or page type. A subobject type is an ordinary category, declared on a parent category with a `Subobject field` (see [Field Declarations](#field-declarations)). Its schema is the category's own fields, including any inherited from its parent categories.
 
-### Basic Metadata
-
-#### `Property:Display label`
-- **Type:** Text
-- **Purpose:** Human-readable label for the subobject
-- **Default:** Subobject name (auto-generated)
-- **Example:**
-  ```wiki
-  [[Display label::Publication]]
-  ```
-
-#### `Property:Has description`
-- **Type:** Text
-- **Purpose:** Description of what this subobject represents
-- **Example:**
-  ```wiki
-  [[Has description::A publication or research paper]]
-  ```
-
-### Properties
-
-#### `Property:Has required property`
-- **Type:** Page (Property namespace)
-- **Purpose:** Properties that must be filled for each subobject instance
-- **Multiple:** Yes
-- **Example:**
-  ```wiki
-  [[Has required property::Property:Has title]]
-  [[Has required property::Property:Has publication date]]
-  ```
-
-#### `Property:Has optional property`
-- **Type:** Page (Property namespace)
-- **Purpose:** Properties that may be filled for each subobject instance
-- **Multiple:** Yes
-- **Example:**
-  ```wiki
-  [[Has optional property::Property:Has DOI]]
-  [[Has optional property::Property:Has abstract]]
-  ```
-
-### Complete Subobject Example
+For every category, SemanticSchemas generates `Template:<Category>/subobject`, which stores one entry as an SMW subobject with `@category=<Category>`. Pages of the parent category add entries with one call each:
 
 ```wiki
-Subobject:Publication
-----
-<!-- SemanticSchemas Start -->
-[[Display label::Publication]]
-[[Has description::A publication or research paper]]
-[[Has required property::Property:Has title]]
-[[Has required property::Property:Has publication date]]
-[[Has optional property::Property:Has DOI]]
-[[Has optional property::Property:Has abstract]]
-[[Has optional property::Property:Has journal]]
-<!-- SemanticSchemas End -->
+{{Person|has_full_name=Jane Doe|has_email=jane@example.org}}
+{{Publication/subobject|has_title=A study|has_publication_date=2024-05-01}}
+{{Publication/subobject|has_title=A follow-up|has_publication_date=2025-02-11}}
 ```
+
+The generated form edits entries as a repeatable section, and the generated display template lists the page's entries for each subobject type.
+
+Entries are queried like pages; `-Has subobject` gives the page an entry belongs to:
+
+```wiki
+{{#ask: [[Category:Publication]] [[Has publication date::>2025]] | ?Has title | ?-Has subobject=Page }}
+```
+
+Because entries carry the category, `[[Category:Publication]]` returns them as `Page#id` results, and so does a query for any parent category of `Publication`. A category that also types whole pages therefore mixes pages and entries in its queries; keeping subobject types separate from page types, and without page-type parents, avoids that.
 
 ---
 
@@ -303,10 +283,8 @@ Subobject:Publication
 | `Display label` | Text | No | No | Human-readable label |
 | `Has description` | Text | No | No | Category description |
 | `Has target namespace` | Text | No | No | Target namespace |
-| `Has required property` | Property | Yes | No | Required properties |
-| `Has optional property` | Property | Yes | No | Optional properties |
-| `Has required subobject` | Subobject | Yes | No | Required subobjects |
-| `Has optional subobject` | Subobject | Yes | No | Optional subobjects |
+| `For property` | Property | Yes (one per field) | No | Property field declaration (with `Is required`, `Has sort order`) |
+| `For category` | Category | Yes (one per field) | No | Subobject field declaration (with `Is required`, `Has sort order`) |
 | `Has display format` | Text | No | No | Display format (Table, Sidebox) |
 
 ### Properties
@@ -325,14 +303,9 @@ Subobject:Publication
 | `Has display type` | Text | No | No | Built-in display type |
 | `Has display pattern` | Property | No | No | Reference to pattern property |
 
-### Subobjects
+### Subobject types
 
-| Property | Type | Multiple | Required | Description |
-|----------|------|----------|----------|-------------|
-| `Display label` | Text | No | No | Human-readable label |
-| `Has description` | Text | No | No | Subobject description |
-| `Has required property` | Property | Yes | No | Required properties |
-| `Has optional property` | Property | Yes | No | Optional properties |
+Subobject types are categories and use the category properties above.
 
 ---
 
@@ -357,7 +330,7 @@ This ensures that:
 
 - **Categories:** Support multiple inheritance via `[[Category:]]`
 - **Properties:** Support single inheritance via `Subproperty of`
-- **Subobjects:** No inheritance support
+- **Subobject types:** Categories, so they inherit fields from their parent categories
 
 ### Display Format Priority
 

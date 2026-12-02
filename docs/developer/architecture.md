@@ -14,34 +14,24 @@ SemanticSchemas is a MediaWiki extension that provides schema-driven ontology ma
 4. **Inheritance Support**: Categories support multiple inheritance via C3 linearization
 5. **User Customization**: Display templates are editable stubs that won't be overwritten
 
-### Three-Template System
+### Generated Templates
 
-Each category generates three templates:
+Each category generates:
 
-- **Dispatcher** (`Template:<Category>`): Entry point that coordinates the other two
+- **Dispatcher** (`Template:<Category>`): Entry point that coordinates the others
 - **Semantic** (`Template:<Category>/semantic`): Stores SMW data using `{{#set:...}}`
-- **Display** (`Template:<Category>/display`): Renders property values (user-editable stub)
+- **Subobject** (`Template:<Category>/subobject`): Stores one entry of the category as an SMW subobject (`{{#subobject:...}}`), used when another category declares it as a subobject type
+- **Display** (`Template:<Category>/display`): Renders property values; a stub that is regenerated while it keeps its auto-regenerate marker and left alone once the marker is removed
 
 ## Module Structure
-
-### Display Module (`Display/`)
-
-Handles rendering of property values.
-
-- **DisplayRenderer**: Renders property values with formatting, templates, and built-in types
-
-Key Features:
-- Property value rendering with display templates
-- Built-in display types (email, URL, image, boolean)
-- Template variable substitution
 
 ### Generator Module (`Generator/`)
 
 Generates wiki pages (templates, forms, displays) from schema.
 
-- **TemplateGenerator**: Creates semantic and dispatcher templates
+- **TemplateGenerator**: Creates semantic, dispatcher, and subobject templates
 - **FormGenerator**: Generates PageForms forms with inheritance-aware sections
-- **DisplayStubGenerator**: Creates user-editable display template stubs
+- **DisplayStubGenerator**: Creates display template stubs, including an `#ask` section per subobject type; regenerates them only while the auto-regenerate marker is present
 - **PropertyInputMapper**: Maps SMW datatypes to PageForms input types
 
 Key Features:
@@ -54,44 +44,47 @@ Key Features:
 
 MediaWiki parser function integration.
 
-- **DisplayParserFunctions**: Registers and handles custom parser functions
-  - `{{#SemanticSchemasRenderAllProperties:Category}}`
-  - `{{#SemanticSchemasRenderSection:Category|Section}}`
+- **DisplayParserFunctions**: Registers the extension's parser functions
+  - `{{#semanticschemas_hierarchy:...}}` - category hierarchy UI
+  - `{{#semanticschemas_load_form_preview:...}}` - loads the form preview script
+  - `{{#s2counter:...}}` - page-scoped counter used to order subobject entries
 
-Key Features:
-- Argument validation and error handling
-- Logging for failed render attempts
-- Integration with display renderer
+### API Module (`Api/`)
+
+- **ApiSemanticSchemasHierarchy**: `action=semanticschemas-hierarchy`, the category hierarchy as JSON
+
+### Hooks Module (`Hooks/`)
+
+- **SemanticSchemasSetupHooks**: Setup and base configuration
+- **CategoryPageHooks**: "New page" and "Generate form" actions on category pages
 
 ### Schema Module (`Schema/`)
 
 Core schema models and operations.
 
-- **CategoryModel**: Immutable category definition with properties and metadata
-- **PropertyModel**: Immutable property definition with datatype and constraints (enhanced validation)
+- **CategoryModel**: Immutable category definition: property fields, subobject fields, display and form configuration
+- **EffectiveCategoryModel**: A category merged with its ancestors
+- **FieldModel**: One property or subobject field declaration (name, required)
+- **PropertyModel**: Immutable property definition with datatype and constraints
 - **InheritanceResolver**: C3 linearization for multiple inheritance
 - **SchemaValidator**: Validates schema with severity levels (errors + warnings)
+- **OntologyInspector**: Builds the schema from the wiki's current state, validates it, and reports statistics
 
 Key Features:
 - C3 linearization for consistent inheritance
-- Comprehensive validation with actionable errors and warnings
-- Severity-based validation (errors vs warnings)
-- Custom validation hooks for extensions
-- Gzip compression support for large schemas
-- File size limits for security (10MB default)
-- Enhanced datatype validation with warnings for unknown types
-- Naming convention validation and suggestions
-- Dirty state tracking
+- Validation errors and warnings, each with the entity involved and a suggested fix where possible
+- Circular dependency and missing reference detection
 
 ### Special Module (`Special/`)
 
 Administrative UI for schema management.
 
-- **SpecialSemanticSchemas**: Central control panel (Special:SemanticSchemas)
+- **SpecialSemanticSchemas**: Central control panel (Special:SemanticSchemas: overview, validate, generate, hierarchy)
+- **SpecialCreateSemanticPage**: Creates a page of a chosen category through its form
 
 Features:
 - Overview dashboard with status indicators
-- Validation tools
+- Validation of the current wiki schema
 - Template/form generation with per-category progress
 - Sync state tracking
 - Rate limiting (20 operations/hour, bypassable by sysops)
@@ -118,10 +111,16 @@ Key Features:
 
 Shared utilities and helpers.
 
+- **Constants**: Shared names such as the managed category marker
+- **SMWDataExtractor**: Reads values out of SMW semantic data
 - **NamingHelper**: Centralized naming transformations
   - Property name → parameter name conversion
   - Label generation
   - Name validation
+
+### Service Module (`Service/`)
+
+- **CategoryHierarchyService**: Builds category hierarchy data for the API and UI
 
 ## Data Flow
 
@@ -130,18 +129,17 @@ Shared utilities and helpers.
 ```
 Page View
     ↓
-Dispatcher Template
+Dispatcher Template (Template:<Category>)
     ↓
-Semantic Template (stores data) + Display Template (renders view)
-    ↓
-DisplayParserFunctions (#SemanticSchemasRenderAllProperties)
-    ↓
-DisplaySpecBuilder (build spec with inheritance)
-    ↓
-DisplayRenderer (render values)
+Semantic Template (stores data with #set)  +  Display Template (renders the view)
+                                                   ↓
+                                    #ask sections for subobject entries
+                                    ([[-Has subobject::{{FULLPAGENAME}}]])
     ↓
 HTML Output
 ```
+
+Subobject entries on the page are stored by `Template:<Subcategory>/subobject` calls.
 
 ## Key Concepts
 
@@ -171,18 +169,7 @@ Result: PhDStudent → GraduateStudent → Student → Researcher → Person
 
 ### Display Configuration
 
-Display sections control how properties are rendered:
-
-```yaml
-display:
-  sections:
-    - name: "Contact Information"
-      properties:
-        - "Has email"
-        - "Has phone"
-```
-
-Sections are inherited and merged by name. Child sections override parent sections.
+A category's display configuration holds its display format (for example `table` or `sidebox`) and an optional template property. A child category's values override its parent's.
 
 ### State Tracking
 
@@ -199,19 +186,19 @@ State is stored in `MediaWiki:SemanticSchemasState.json`.
 
 Consistent across all generators (via `NamingHelper::propertyToParameter()`):
 
-1. Remove "Has " prefix
-2. Replace ":" with "_"
-3. Convert to lowercase
-4. Replace spaces with underscores
+1. Replace ":" with "_"
+2. Convert to lowercase and trim
+3. Replace spaces with underscores
 
 Examples:
-- `Has full name` → `full_name`
+- `Has full name` → `has_full_name`
 - `Foaf:name` → `foaf_name`
 
 ### Template Naming
 
 - Dispatcher: `Template:<CategoryName>`
 - Semantic: `Template:<CategoryName>/semantic`
+- Subobject: `Template:<CategoryName>/subobject`
 - Display: `Template:<CategoryName>/display`
 - Form: `Form:<CategoryName>`
 
@@ -281,9 +268,7 @@ Recommended test coverage:
 
 ### Custom Display Types
 
-Add new display types by:
-1. Extending `DisplayRenderer::renderBuiltInDisplayType()`
-2. Or using display templates (preferred for flexibility)
+Add a render template such as `Template:Property/Email` (the extension ships `Property/Default`, `Property/Email`, `Property/Link`, and `Property/Page`) and point a property at it with `[[Has template::Template:Property/Email]]`.
 
 ### Custom Validation Rules
 
@@ -309,10 +294,12 @@ Extend `PropertyInputMapper::getInputType()` for new SMW datatypes.
 
 ```
 src/
-├── Display/           # Rendering logic
+├── Api/               # API modules
 ├── Generator/         # Artifact generation
+├── Hooks/             # Hook handlers
 ├── Parser/            # Parser functions
 ├── Schema/            # Core models and operations
+├── Service/           # Hierarchy service
 ├── Special/           # Admin UI
 ├── Store/             # Persistence layer
 └── Util/              # Shared utilities
