@@ -49,8 +49,7 @@ php maintenance/update.php
 This automatically installs all required base configuration pages via SMW's built-in content importer:
 - **Templates:** `Template:Property/Default`, `Template:Property/Email`, `Template:Property/Link`, `Template:Property/Page`
 - **Properties:** ~24 meta-properties like `Has type`, `Has description`, etc.
-- **Subobjects:** `Display section` for organizing property display
-- **Categories:** `Category`, `Property`, `Subobject` meta-categories
+- **Categories:** `Category`, `Property`, `Field`, `Property field`, `Subobject field`, and `SemanticSchemas-managed` meta-categories
 
 These pages are defined in `resources/base-config/` and serve as the foundation for all schema management.
 

@@ -16,7 +16,7 @@ For administrators and end users:
 - **[Supported Properties](user-guide/SUPPORTED_PROPERTIES.md)** - Complete reference for all semantic properties
   - Category properties (inheritance, display, properties, subobjects)
   - Property properties (datatypes, constraints, display configuration)
-  - Subobject properties (metadata, required/optional properties)
+  - Subobject types (categories declared with a `Subobject field`)
   - Examples and best practices
 
 - **[Display Properties](user-guide/DISPLAY_PROPERTIES.md)** - Guide to property display configuration
