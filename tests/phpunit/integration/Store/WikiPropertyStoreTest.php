@@ -5,14 +5,14 @@ namespace MediaWiki\Extension\SemanticSchemas\Tests\Integration\Store;
 use MediaWiki\Extension\SemanticSchemas\Schema\PropertyModel;
 use MediaWiki\Extension\SemanticSchemas\Store\PageCreator;
 use MediaWiki\Extension\SemanticSchemas\Store\WikiPropertyStore;
+use MediaWiki\Extension\SemanticSchemas\Tests\SMWIntegrationTestCase;
 use MediaWiki\Title\Title;
-use MediaWikiIntegrationTestCase;
 
 /**
  * @covers \MediaWiki\Extension\SemanticSchemas\Store\WikiPropertyStore
  * @group Database
  */
-class WikiPropertyStoreTest extends MediaWikiIntegrationTestCase {
+class WikiPropertyStoreTest extends SMWIntegrationTestCase {
 
 	private WikiPropertyStore $propertyStore;
 	private PageCreator $pageCreator;
@@ -47,8 +47,7 @@ class WikiPropertyStoreTest extends MediaWikiIntegrationTestCase {
 			''
 		);
 
-		// SMW needs to process the page - run jobs if needed
-		$this->executeJobs();
+		$this->runSMWUpdates();
 
 		$result = $this->propertyStore->readProperty( $name );
 
@@ -65,7 +64,7 @@ class WikiPropertyStoreTest extends MediaWikiIntegrationTestCase {
 			"[[Has type::$type]]",
 			''
 		);
-		$this->executeJobs();
+		$this->runSMWUpdates();
 
 		$result = $this->propertyStore->readProperty( $name );
 
@@ -75,17 +74,5 @@ class WikiPropertyStoreTest extends MediaWikiIntegrationTestCase {
 
 	public static function provideDeclaredTypes(): array {
 		return [ 'Text' => [ 'Text' ], 'Date' => [ 'Date' ], 'URL' => [ 'URL' ], 'Page' => [ 'Page' ] ];
-	}
-
-	/**
-	 * Helper to run any pending MediaWiki jobs.
-	 */
-	private function executeJobs(): void {
-		$runner = $this->getServiceContainer()->getJobRunner();
-		$runner->run( [
-			'type' => false,
-			'maxJobs' => 100,
-			'maxTime' => 30,
-		] );
 	}
 }

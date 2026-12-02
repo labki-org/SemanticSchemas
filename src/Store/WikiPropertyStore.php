@@ -97,10 +97,9 @@ class WikiPropertyStore {
 
 		$out = [];
 
-		// The datatype is the property page's own "Has type" (_TYPE) value. Reading it from the
-		// page's semantic data avoids DIProperty::findPropertyValueType(), whose specification
-		// cache can still hold the default type right after the page is saved (SMW 6). An
-		// earlier call to the removed findPropertyTypeID() made every property read as Page.
+		// The datatype is the property page's own "Has type" (_TYPE) value, read from the
+		// semantic data loaded above. An earlier call to the removed findPropertyTypeID(),
+		// hidden by a catch-all, made every property read as Page.
 		$types = $sdata->getPropertyValues( new \SMW\DIProperty( '_TYPE' ) );
 		$type = reset( $types );
 		if ( is_object( $type ) && method_exists( $type, 'getFragment' ) && $type->getFragment() !== '' ) {
