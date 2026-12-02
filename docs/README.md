@@ -19,10 +19,11 @@ For administrators and end users:
   - Subobject types (categories declared with a `Subobject field`)
   - Examples and best practices
 
-- **[Display Properties](user-guide/DISPLAY_PROPERTIES.md)** - Guide to property display configuration
-  - Custom display templates
-  - Display patterns and types
-  - Rendering priority order
+- **[Customizing Category Display](user-guide/customizing-display.md)** - How pages show their data, and how to change it
+  - Table, sidebox or no display, and Backlinks sections
+  - Editing the generated `<Category>/display` template
+  - Fully custom displays via `Has display template` and `Has subobject display template`
+  - Reference for the shipped `Category/*` and `Property/Page` templates
 
 - **[Hierarchy Visualization Guide](user-guide/hierarchy-visualization.md)** - Complete guide to visualizing category inheritance
   - Using the Special page interface
@@ -89,7 +90,7 @@ For system administrators:
 - **Installing SemanticSchemas** → [Getting Started](getting-started/QUICKSTART.md#installation)
 - **Creating a category** → [Quick Start](getting-started/QUICKSTART.md#creating-your-first-ontology)
 - **Visualizing hierarchy** → [Hierarchy Visualization](user-guide/hierarchy-visualization.md)
-- **Customizing display** → [Display Properties](user-guide/DISPLAY_PROPERTIES.md)
+- **Customizing display** → [Customizing Category Display](user-guide/customizing-display.md)
 - **Maintenance** → [Main README](../README.md#maintenance-scripts)
 - **Understanding architecture** → [Architecture Guide](developer/architecture.md)
 

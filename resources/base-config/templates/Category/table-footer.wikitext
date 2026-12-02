@@ -1,0 +1,9 @@
+<includeonly>{{{backlink_section|}}}
+|}</includeonly><noinclude>
+Closes a SemanticSchemas display table opened by `Category/table-header`.
+
+Parameters:
+* backlink_section - Optional wikitext placed just before the table
+                     closes. Generated display templates pass their
+                     `Category/backlinks` section here.
+</noinclude>

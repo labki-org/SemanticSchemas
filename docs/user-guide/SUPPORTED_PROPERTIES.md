@@ -67,14 +67,37 @@ Fields are declared using subobjects on the category page. Property fields use `
 
 #### `Property:Has display format`
 - **Type:** Text
-- **Purpose:** Controls how properties are rendered in the display template
+- **Purpose:** Layout of the generated `<Category>/display` template
 - **Allowed Values:**
-  - `Table` (default) - All properties in a single HTML table
-  - `Sidebox` - Properties in a right-aligned infobox table
+  - `table` (default) - All fields in one table
+  - `sidebox` - The same table floating at the right
+  - `none` - No display
 - **Example:**
   ```wiki
-  [[Has display format::Table]]
+  [[Has display format::sidebox]]
   ```
+
+#### `Property:Has display template`
+- **Type:** Page (Template namespace)
+- **Purpose:** A template that displays pages of this category in place of the generated one. It receives every field as a named parameter (`has_title`, …). Takes precedence over `Has display format`.
+- **Example:**
+  ```wiki
+  [[Has display template::Template:BookCard]]
+  ```
+
+#### `Property:Has subobject display template`
+- **Type:** Page (Template namespace)
+- **Purpose:** Set on a subobject category. A template that shows all of a page's subobjects of this category, in place of the default section. It receives `category=` and `page=` and runs its own query.
+
+#### `Property:Show backlinks for`
+- **Type:** Page (Property namespace), multiple values
+- **Purpose:** Adds a Backlinks section listing the pages that point to this one through each property.
+- **Example:**
+  ```wiki
+  [[Show backlinks for::Property:Has author]]
+  ```
+
+See [Customizing Category Display](customizing-display.md) for how these fit together.
 
 ### Complete Category Example
 
@@ -84,7 +107,7 @@ Category:Person
 <!-- SemanticSchemas Start -->
 [[Display label::Person]]
 [[Has description::Represents a person in the system]]
-[[Has display format::Table]]
+[[Has display format::table]]
 {{#subobject:
  |@category=Property field
  | For property = Property:Has full name
@@ -197,42 +220,13 @@ Property pages support the following semantic properties to define their schema:
 
 ### Display Configuration
 
-#### `Property:Has display template`
-- **Type:** Text
-- **Purpose:** Custom HTML/wikitext template for displaying the property value
-- **Placeholders:**
-  - `{{{value}}}` - The property value
-  - `{{{property}}}` - The property name
-  - `{{{page}}}` - The current page title
-- **Example:**
-  ```wiki
-  [[Has display template::<div class="custom-style">{{{value}}}</div>]]
-  ```
-
-#### `Property:Has display type`
-- **Type:** Text
-- **Purpose:** Built-in display type for rendering
-- **Allowed Values:** Email, URL, Image, Boolean, or any property name (for pattern lookup)
-- **Built-in behaviors:**
-  - `Email`: Renders as `[mailto:value value]`
-  - `URL`: Renders as `[value Website]`
-  - `Image`: Renders as `[[File:value|thumb|200px]]`
-  - `Boolean`: Renders as "Yes" or "No"
-- **Example:**
-  ```wiki
-  [[Has display type::Email]]
-  ```
-
-#### `Property:Has display pattern`
-- **Type:** Page (Property namespace)
-- **Purpose:** References another property to reuse its display template
-- **Use case:** Create reusable display patterns
-- **Example:**
-  ```wiki
-  [[Has display pattern::Property:Email]]
-  ```
-
-**Note:** Display configuration follows priority order: Template → Pattern → Type → Default. See [Display Properties Documentation](DISPLAY_PROPERTIES.md) for details.
+Generated displays show each field's value as stored, and Page values
+as links. A property with `Is hidden = true` is stored but not shown,
+and its `Inverse property label` labels its row in the Backlinks
+section of the pages it points to. To show a value differently (as a
+`mailto:` link, say), give the category its own display template or
+edit its generated `/display` template. See
+[Customizing Category Display](customizing-display.md).
 
 ### Complete Property Example
 
@@ -244,7 +238,6 @@ Property:Has email
 [[Display label::Email Address]]
 [[Has description::Primary email address for contact]]
 [[Allows multiple values::false]]
-[[Has display type::Email]]
 <!-- SemanticSchemas End -->
 ```
 
@@ -299,9 +292,6 @@ Because entries carry the category, `[[Category:Publication]]` returns them as `
 | `Subproperty of` | Property | No | No | Parent property |
 | `Allows value from category` | Text | No | No | Category restriction for Page type |
 | `Allows value from namespace` | Text | No | No | Autocomplete namespace filter |
-| `Has display template` | Text | No | No | Custom display template |
-| `Has display type` | Text | No | No | Built-in display type |
-| `Has display pattern` | Property | No | No | Reference to pattern property |
 
 ### Subobject types
 
@@ -332,28 +322,19 @@ This ensures that:
 - **Properties:** Support single inheritance via `Subproperty of`
 - **Subobject types:** Categories, so they inherit fields from their parent categories
 
-### Display Format Priority
-
-For properties, display configuration is applied in this priority order:
-
-1. **Display Template** (highest priority) - Custom template defined on the property
-2. **Display Pattern** - Template from referenced property
-3. **Display Type** - Built-in rendering or pattern property lookup
-4. **Default** (lowest priority) - HTML-escaped plain text
-
 ### Best Practices
 
 1. **Use descriptive labels:** Always set `Display label` for user-facing names
 2. **Document everything:** Use `Has description` to explain purpose
 3. **Leverage inheritance:** Use parent categories to share common properties
-4. **Create patterns:** Use `Has display pattern` for reusable display templates
-5. **Validate constraints:** Use enumeration values or category restrictions for data quality
+4. **Validate constraints:** Use enumeration values or category restrictions for data quality
+5. **Customize display per category:** When values need special rendering (`mailto:` link, external URL, etc.), edit the category's `/display` template or give it a display template of its own — see [Customizing Category Display](customizing-display.md).
 
 ---
 
 ## Related Documentation
 
-- [Display Properties](DISPLAY_PROPERTIES.md) - Detailed guide to display configuration
+- [Customizing Category Display](customizing-display.md) - Layered template system, override levels, primitive reference
 - [Quick Reference](../reference/quick-reference.md) - Common commands and workflows
 - [Main README](../../README.md) - Installation and basic usage
 

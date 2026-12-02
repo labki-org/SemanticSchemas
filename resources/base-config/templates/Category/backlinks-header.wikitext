@@ -1,0 +1,8 @@
+<includeonly>! colspan="2" class="source-semanticschemas-backlinks-header" | Backlinks</includeonly><noinclude>
+Header cell for the Backlinks section of a category display table.
+One row, spans both columns. Used by `Category/backlinks`.
+
+Visual styling (background, alignment, smaller font) lives in
+`resources/ext.semanticschemas.basecontent.css` keyed off the
+`source-semanticschemas-backlinks-header` class.
+</noinclude>

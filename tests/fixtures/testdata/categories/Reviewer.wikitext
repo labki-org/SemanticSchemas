@@ -1,0 +1,6 @@
+{{Category
+| has_description = A person who writes book reviews. Subcategory of Person; inherits its fields, sidebox display and backlinks.
+| display_label = Reviewer
+}}
+
+[[Category:Person]]

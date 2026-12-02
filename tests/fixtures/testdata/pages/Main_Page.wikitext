@@ -1,0 +1,77 @@
+= SemanticSchemas test wiki =
+
+This wiki holds a small Library/Books schema that exercises the
+SemanticSchemas display features. It is imported when
+<code>maintenance/run.php update</code> runs with the test data enabled
+(see <code>tests/README.md</code>). Each entry below says what to look for.
+
+== Content pages ==
+
+=== Books ===
+
+* '''[[The Hobbit]]''' — a [[:Category:Book]] page. Look for the
+ properties inherited from [[:Category:Work]] (title, subtitle, year)
+ next to Book's own (author, ISBN, genre, tag, availability), and three
+ [[:Category:Chapter]] subobjects shown through
+ [[Template:ChapterTable]]: [[:Category:Chapter]] sets
+ <code>Has subobject display template = ChapterTable</code>, so the
+ chapters appear as rows of one table.
+* '''[[Dune]]''' — a [[:Category:ReviewedBook]] page, which has two
+ parents (Book and Reviewed). Look for Book's properties plus
+ ''Review rating'' from [[:Category:Reviewed]], the chapter table, and
+ two [[:Category:Review]] subobjects listed under a ''Review'' heading
+ through the generated <code>Template:Review/display</code>.
+* '''[[Introduction to Algorithms]]''' — a [[:Category:Textbook]] page
+ shown by a custom display template. [[:Category:Textbook]] sets
+ <code>Has display template = TextbookDisplay</code>, so the page is
+ drawn by [[Template:TextbookDisplay]], which receives every field as a
+ named parameter. The page has no chapters, so no Chapter heading or
+ empty table appears.
+
+=== Articles ===
+
+* '''[[Cosmos as Context]]''' — a [[:Category:Article]] page, a sibling
+ of Book under Work. Shows Work's properties inherited separately from
+ Book, and a <code>URL</code>-typed property (<code>Has DOI</code>).
+
+=== People ===
+
+* '''[[J. R. R. Tolkien]]''' / '''[[Frank Herbert]]''' —
+ [[:Category:Person]] pages, shown as a sidebox
+ (<code>Has display format = sidebox</code>).
+* '''[[Carl Sagan]]''' / '''[[Thomas Cormen]]''' — [[:Category:Reviewer]]
+ pages. Reviewer is a subcategory of Person and inherits its fields
+ and display.
+
+Each person's sidebox ends with a '''Backlinks''' section listing the
+works they wrote or reviewed
+(<code>Show backlinks for = Has author, Has reviewer</code>, labelled
+with each property's inverse label). People with no such works get no
+Backlinks section.
+
+== Schema shape ==
+
+Category hierarchy (arrows point from child to parent):
+
+ Work ← Book ← Textbook
+ Work ← Book ← ReviewedBook → Reviewed
+ Work ← Article
+ Person ← Reviewer
+ Chapter, Review (subobject categories)
+
+== Things worth clicking ==
+
+* [[Template:Book/display]] → the generated display template. Removing
+ its first line stops regeneration from overwriting it.
+* [[Introduction to Algorithms]] → a fully custom display.
+* [[Carl Sagan]] vs [[J. R. R. Tolkien]] → backlinks for both authored
+ and reviewed works.
+* [[Special:FormEdit/ReviewedBook/Dune]] → chapters and reviews as
+ separate multiple-instance sections.
+* [[Special:Ask]] with <code><nowiki>[[Category:Book]]|?Has title|?Has genre</nowiki></code>
+ → returns Book, Textbook and ReviewedBook pages.
+
+See <code>docs/user-guide/customizing-display.md</code> for the ways
+to change how pages look.
+
+__NOTOC__

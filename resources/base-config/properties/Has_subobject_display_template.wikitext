@@ -1,0 +1,7 @@
+<!-- SemanticSchemas Start -->
+[[Has type::Page]]
+[[Allows value from namespace::Template]]
+[[Has description::Template that shows every subobject of this category on a page, in place of the default list of tables. Set it on the subobject's category. The template receives category= and page= and runs its own query, so it can lay the subobjects out as one table, cards, a timeline or anything else.]]
+[[Display label::Subobject display template]]
+<!-- SemanticSchemas End -->
+[[Category:SemanticSchemas-managed-property]]

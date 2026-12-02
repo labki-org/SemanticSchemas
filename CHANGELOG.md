@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Each category gets a generated `Template:<Category>/display`: a table
+  (or sidebox) with one row per visible field and, with
+  `Show backlinks for`, a Backlinks section that runs one query per
+  property. The dispatcher calls it, or the category's
+  `Has display template` when one is set, and then lists the page's
+  subobjects.
+- Regeneration rewrites `<Category>/display` only while its first line
+  (the auto-regenerate marker) is present. Once someone removes the
+  line, the template is kept and Special:SemanticSchemas and
+  `regenerateArtifacts.php` warn that it may not show newer fields.
+- Subobjects are listed through their category's display template, one
+  section per subobject category. A subobject category's
+  `Has subobject display template` replaces its section with one call
+  that receives `category=` and `page=`.
+- Properties with `Is hidden = true` are stored but not shown.
+- The test-data fixture in `tests/fixtures/testdata` is loaded only
+  when `SEMANTICSCHEMAS_TESTDATA=1` is set.
+
+### Removed
+- `Has template` and `Has render template` (per-property and per-field
+  value renderers), and the shipped `Property/Default`, `Property/Email`
+  and `Property/Link` templates. Use a custom display template instead.
+- Field-level `has_subobject_display_template` on `Subobject field`.
+  Set it on the subobject category.
+- `DisplayStubGenerator`. Generated display templates replace its stubs.
+- From pre-release builds: the `Category/table`, `Category/sidebox`,
+  `Category/display-rows`, `Category/ancestors*`, `Category/subobjects`,
+  `Category/subobject-list`, `Category/subobject-instance`,
+  `Category/render-reverse`, `Category/backlink-row` and
+  `Property/value` templates, and the generated
+  `<Category>/subobject-row` templates.
+
+### Upgrading
+- Run `update.php`, then regenerate all categories. Display templates
+  that still carry the marker are rewritten; customized ones are kept.
+- Wiki pages for the removed templates and properties are not deleted
+  automatically. After regenerating, they can be deleted if nothing
+  else uses them.
+
 ### Added
 - Schema-driven ontology management for MediaWiki
 - Automatic template, form, and category generation from JSON/YAML schemas

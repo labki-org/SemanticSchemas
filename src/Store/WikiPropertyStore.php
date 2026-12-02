@@ -48,13 +48,10 @@ class WikiPropertyStore {
 			'label' => NamingHelper::generatePropertyLabel( $canonical ),
 			'description' => '',
 			'allowedValues' => [],
-			'subpropertyOf' => null,
 			'allowedCategory' => null,
 			'allowedNamespace' => null,
 			'allowsMultipleValues' => false,
-			'hasTemplate' => null,
 			'inputType' => null,
-			'inverseLabel' => null,
 			'hidden' => false,
 		];
 
@@ -100,23 +97,16 @@ class WikiPropertyStore {
 
 		$out = [];
 
-		// Datatype comes from SMW's internal property type API, not semantic annotations
-		try {
-			$prop = \SMW\DIProperty::newFromUserLabel( $title->getText() );
-			$internalTypeId = $prop->findPropertyTypeID();
-			if ( $internalTypeId !== null ) {
-				$out['datatype'] = $this->convertSMWTypeIdToCanonical( $internalTypeId );
-			}
-		} catch ( \Throwable ) {
-			// If property creation fails, datatype will default to 'Page' in readProperty()
+		// The datatype is the property page's own "Has type" (_TYPE) value, read from the
+		// semantic data loaded above. An earlier call to the removed findPropertyTypeID(),
+		// hidden by a catch-all, made every property read as Page.
+		$types = $sdata->getPropertyValues( new \SMW\DIProperty( '_TYPE' ) );
+		$type = reset( $types );
+		if ( is_object( $type ) && method_exists( $type, 'getFragment' ) && $type->getFragment() !== '' ) {
+			$out['datatype'] = $this->convertSMWTypeIdToCanonical( $type->getFragment() );
 		}
 
 		$out += $this->smwLoadProperties( $sdata, PropertyModel::SMW_PROPERTIES );
-
-		// hasTemplate also sets templateSource for backward compat
-		if ( !empty( $out['hasTemplate'] ) ) {
-			$out['templateSource'] = $out['hasTemplate'];
-		}
 
 		return array_filter(
 			$out,

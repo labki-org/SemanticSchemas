@@ -1,0 +1,6 @@
+<includeonly>{{Category/table-footer | backlink_section={{{backlink_section|}}} }}</includeonly><noinclude>
+Closes a sidebox opened by `Category/sidebox-header`. The markup is the
+same as `Category/table-footer`; this template exists so each display
+format has a matching header and footer. Parameters are those of
+`Category/table-footer`.
+</noinclude>

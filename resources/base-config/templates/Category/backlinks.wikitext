@@ -1,0 +1,14 @@
+<includeonly>{{#if:{{{rows|}}}|{{!}}-
+{{Category/backlinks-header}}
+{{{rows}}}}}</includeonly><noinclude>
+The Backlinks section of a category display table: a header row
+followed by `rows`. Shows nothing when every row is empty, so a page
+with no backlinks gets no section.
+
+Generated display templates pass one `Category/property-row` per
+`Show backlinks for` property, each with an `#ask` as its value.
+MediaWiki expands `rows` once, so each query runs once per render.
+
+Parameters:
+* rows - The row wikitext.
+</noinclude>
