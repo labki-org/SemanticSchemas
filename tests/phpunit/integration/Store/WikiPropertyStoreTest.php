@@ -57,6 +57,27 @@ class WikiPropertyStoreTest extends MediaWikiIntegrationTestCase {
 	}
 
 	/**
+	 * @dataProvider provideDeclaredTypes
+	 */
+	public function testReadPropertyUsesDeclaredDatatype( string $type ): void {
+		$name = 'Has typed prop ' . uniqid();
+		$this->pageCreator->createOrUpdatePage( Title::makeTitle( SMW_NS_PROPERTY, $name ),
+			"[[Has type::$type]]",
+			''
+		);
+		$this->executeJobs();
+
+		$result = $this->propertyStore->readProperty( $name );
+
+		$this->assertSame( $type, $result->getDatatype() );
+		$this->assertSame( $type === 'Page', $result->isPageType() );
+	}
+
+	public static function provideDeclaredTypes(): array {
+		return [ 'Text' => [ 'Text' ], 'Date' => [ 'Date' ], 'URL' => [ 'URL' ], 'Page' => [ 'Page' ] ];
+	}
+
+	/**
 	 * Helper to run any pending MediaWiki jobs.
 	 */
 	private function executeJobs(): void {
