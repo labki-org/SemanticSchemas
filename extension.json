@@ -213,7 +213,16 @@
 	"GrantPermissions": {
 		"basic": {
 			"semanticschemas-view": true
+		},
+		"semanticschemas-generate": {
+			"semanticschemas-generate": true
 		}
+	},
+	"GrantPermissionGroups": {
+		"semanticschemas-generate": "administration"
+	},
+	"GrantRiskGroups": {
+		"semanticschemas-generate": "vandalism"
 	},
 	"GroupPermissions": {
 		"user": {
