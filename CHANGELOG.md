@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   SemanticSchemas) as JSON, with counts. It needs only the `read` right and,
   unlike `Special:SemanticSchemas/validate`, does not write the state page
   or set the dirty flag.
+- `action=semanticschemas-generate`: regenerates templates and forms (all
+  categories, or one with `category=`) through the API. It requires POST, a
+  CSRF token and the `semanticschemas-generate` and `edit` rights, and runs
+  the same code as `Special:SemanticSchemas/generate` (now
+  `ArtifactRegenerator`): the same pages, state hashes, rate limit and log
+  entry.
 
 ## [0.3.0] - 2026-12-02
 
