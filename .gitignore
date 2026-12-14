@@ -42,6 +42,7 @@ phpunit.xml
 # Claude Code
 CLAUDE.md
 /.planning/
+/.wt-*/
 
 # core
 /core/
