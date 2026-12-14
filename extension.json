@@ -156,6 +156,12 @@
 			"services": [
 				"SemanticSchemas.CategoryHierarchyService"
 			]
+		},
+		"semanticschemas-validate": {
+			"class": "MediaWiki\\Extension\\SemanticSchemas\\Api\\ApiSemanticSchemasValidate",
+			"services": [
+				"SemanticSchemas.OntologyInspector"
+			]
 		}
 	},
 	"SpecialPages": {
