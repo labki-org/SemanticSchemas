@@ -7,6 +7,7 @@ use MediaWiki\Extension\SemanticSchemas\Generator\TemplateGenerator;
 use MediaWiki\Extension\SemanticSchemas\Schema\OntologyInspector;
 use MediaWiki\Extension\SemanticSchemas\Schema\SchemaValidator;
 use MediaWiki\Extension\SemanticSchemas\Service\CategoryHierarchyService;
+use MediaWiki\Extension\SemanticSchemas\Service\InstanceAuditor;
 use MediaWiki\Extension\SemanticSchemas\Store\PageCreator;
 use MediaWiki\Extension\SemanticSchemas\Store\StateManager;
 use MediaWiki\Extension\SemanticSchemas\Store\WikiCategoryStore;
@@ -48,6 +49,16 @@ return [
 			$services->get( 'SemanticSchemas.PageCreator' ),
 			$services->get( 'SemanticSchemas.WikiPropertyStore' ),
 			$services->get( 'SemanticSchemas.PropertyInputMapper' ),
+		);
+	},
+
+	'SemanticSchemas.InstanceAuditor' => static function (
+		MediaWikiServices $services
+	): InstanceAuditor {
+		return new InstanceAuditor(
+			$services->get( 'SemanticSchemas.WikiCategoryStore' ),
+			$services->getWikiPageFactory(),
+			$services->getParserFactory()
 		);
 	},
 

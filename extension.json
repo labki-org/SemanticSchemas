@@ -163,6 +163,12 @@
 				"SemanticSchemas.OntologyInspector"
 			]
 		},
+		"semanticschemas-audit": {
+			"class": "MediaWiki\\Extension\\SemanticSchemas\\Api\\ApiSemanticSchemasAudit",
+			"services": [
+				"SemanticSchemas.InstanceAuditor"
+			]
+		},
 		"semanticschemas-generate": {
 			"class": "MediaWiki\\Extension\\SemanticSchemas\\Api\\ApiSemanticSchemasGenerate",
 			"services": [

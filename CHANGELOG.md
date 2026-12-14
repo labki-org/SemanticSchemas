@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ArtifactRegenerator`): the same pages, state hashes, rate limit and log
   entry. A new grant, `semanticschemas-generate`, lets bot passwords and
   OAuth consumers use the right (together with an edit grant).
+- `action=semanticschemas-audit`: a read-only audit of instance pages. For
+  each page in a schema category it lists calls to generated templates
+  (`{{Category}}`, `{{Category/subobject}}`) that pass a parameter the
+  template no longer declares (silently dropped after a field rename or
+  removal) or leave a required field empty. Optional `category=` limits it to
+  one category's direct members. Needs only the `read` right.
 
 ## [0.3.0] - 2026-12-02
 
