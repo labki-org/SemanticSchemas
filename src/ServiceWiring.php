@@ -1,5 +1,6 @@
 <?php
 
+use MediaWiki\Extension\SemanticSchemas\Generator\ArtifactRegenerator;
 use MediaWiki\Extension\SemanticSchemas\Generator\FormGenerator;
 use MediaWiki\Extension\SemanticSchemas\Generator\PropertyInputMapper;
 use MediaWiki\Extension\SemanticSchemas\Generator\TemplateGenerator;
@@ -17,6 +18,20 @@ use MediaWiki\MediaWikiServices;
  * @phan-file-suppress PhanUnreferencedClosure
  */
 return [
+
+	'SemanticSchemas.ArtifactRegenerator' => static function (
+		MediaWikiServices $services
+	): ArtifactRegenerator {
+		return new ArtifactRegenerator(
+			$services->get( 'SemanticSchemas.WikiCategoryStore' ),
+			$services->get( 'SemanticSchemas.WikiPropertyStore' ),
+			$services->get( 'SemanticSchemas.TemplateGenerator' ),
+			$services->get( 'SemanticSchemas.FormGenerator' ),
+			$services->get( 'SemanticSchemas.StateManager' ),
+			$services->getObjectCacheFactory(),
+			$services->getMainConfig()
+		);
+	},
 
 	'SemanticSchemas.CategoryHierarchyService' => static function (
 		MediaWikiServices $services
