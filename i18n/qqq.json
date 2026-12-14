@@ -15,6 +15,7 @@
 	"apihelp-semanticschemas-validate-example-1": "{{doc-apihelp-example|semanticschemas-validate}}",
 	"apihelp-semanticschemas-validate-summary": "{{doc-apihelp-summary|semanticschemas-validate}}",
 	"createsemanticpage": "Display name for Special:CreateSemanticPage on Special:SpecialPages (MediaWiki convention)",
+	"grant-semanticschemas-generate": "{{doc-grant}}\nName of the grant that lets bot passwords and OAuth consumers use the 'semanticschemas-generate' right (action=semanticschemas-generate).",
 	"right-semanticschemas-bypass-ratelimit": "Description of the 'semanticschemas-bypass-ratelimit' user right, shown on Special:ListGroupRights. The right allows users to bypass the rate limit on SemanticSchemas operations.",
 	"right-semanticschemas-generate": "Description of the 'semanticschemas-generate' user right, shown on Special:ListGroupRights. The right is required to regenerate templates, forms, and display pages from the schema.",
 	"right-semanticschemas-view": "Description of the 'semanticschemas-view' user right, shown on Special:ListGroupRights. The right is required to access Special:SemanticSchemas (overview, validate, hierarchy tabs).",

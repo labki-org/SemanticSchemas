@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CSRF token and the `semanticschemas-generate` and `edit` rights, and runs
   the same code as `Special:SemanticSchemas/generate` (now
   `ArtifactRegenerator`): the same pages, state hashes, rate limit and log
-  entry.
+  entry. A new grant, `semanticschemas-generate`, lets bot passwords and
+  OAuth consumers use the right (together with an edit grant).
 
 ## [0.3.0] - 2026-12-02
 
