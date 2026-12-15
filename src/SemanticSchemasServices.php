@@ -5,6 +5,7 @@
 
 namespace MediaWiki\Extension\SemanticSchemas;
 
+use MediaWiki\Extension\SemanticSchemas\Generator\ArtifactRegenerator;
 use MediaWiki\Extension\SemanticSchemas\Generator\FormGenerator;
 use MediaWiki\Extension\SemanticSchemas\Generator\TemplateGenerator;
 use MediaWiki\Extension\SemanticSchemas\Schema\OntologyInspector;
@@ -32,6 +33,10 @@ use MediaWiki\MediaWikiServices;
  * @see src/ServiceWiring.php for service definitions
  */
 class SemanticSchemasServices {
+
+	public static function getArtifactRegenerator( MediaWikiServices $services ): ArtifactRegenerator {
+		return $services->get( 'SemanticSchemas.ArtifactRegenerator' );
+	}
 
 	public static function getPageCreator( MediaWikiServices $services ): PageCreator {
 		return $services->get( 'SemanticSchemas.PageCreator' );

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `maintenance/regenerateArtifacts.php` now runs the same code as
+  `Special:SemanticSchemas/generate` and the API (`ArtifactRegenerator`). It
+  records the schema state hashes and clears the dirty flag, so validation no
+  longer reports every regenerated page as modified after a server-side
+  regeneration. It is not rate limited, and each run writes a
+  `semanticschemas/generate` log entry as the maintenance script user. A
+  failure in one category is reported and the others still run. The output
+  lines are unchanged, plus a final "Recorded state hashes" line.
+
 ### Added
 - `action=semanticschemas-validate`: a read-only API module that returns
   the schema validation report (errors, warnings and pages modified outside

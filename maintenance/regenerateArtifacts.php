@@ -2,9 +2,9 @@
 
 namespace MediaWiki\Extension\SemanticSchemas\Maintenance;
 
-use MediaWiki\Extension\SemanticSchemas\Schema\InheritanceResolver;
 use MediaWiki\Extension\SemanticSchemas\SemanticSchemasServices;
 use MediaWiki\Maintenance\Maintenance;
+use MediaWiki\User\User;
 
 $IP = getenv( 'MW_INSTALL_PATH' );
 if ( $IP === false ) {
@@ -16,7 +16,13 @@ if ( !file_exists( "$IP/maintenance/Maintenance.php" ) ) {
 require_once "$IP/maintenance/Maintenance.php";
 
 /**
- * Maintenance script to regenerate templates and forms
+ * Maintenance script to regenerate templates and forms.
+ *
+ * Runs the same code as Special:SemanticSchemas/generate and
+ * action=semanticschemas-generate (ArtifactRegenerator), so it also records
+ * the schema state hashes and clears the dirty flag. Server operators are not
+ * rate limited; each run writes a semanticschemas/generate log entry as the
+ * maintenance script user.
  */
 class RegenerateArtifacts extends Maintenance {
 
@@ -29,87 +35,69 @@ class RegenerateArtifacts extends Maintenance {
 
 	public function execute() {
 		$categoryName = $this->getOption( 'category' );
-
-		$services = $this->getServiceContainer();
-		$categoryStore = SemanticSchemasServices::getWikiCategoryStore( $services );
-		$templateGenerator = SemanticSchemasServices::getTemplateGenerator( $services );
-		$formGenerator = SemanticSchemasServices::getFormGenerator( $services );
-
-		// Build category map and resolver once for all categories
-		$allCategories = $categoryStore->getAllCategories();
-		$categoryMap = [];
-		foreach ( $allCategories as $cat ) {
-			$categoryMap[$cat->getName()] = $cat;
-		}
-		$resolver = new InheritanceResolver( $categoryMap );
+		$regenerator = SemanticSchemasServices::getArtifactRegenerator( $this->getServiceContainer() );
 
 		if ( $categoryName !== null ) {
 			$this->output( "Regenerating artifacts for category: $categoryName\n" );
-			$category = $categoryMap[$categoryName] ?? null;
-
-			if ( $category === null ) {
-				$this->fatalError( "Category not found: $categoryName" );
-			}
-
-			$this->regenerateCategory(
-				$category, $resolver, $templateGenerator, $formGenerator
-			);
 		} else {
-			// Regenerate for all categories
 			$this->output( "Regenerating artifacts for all categories...\n\n" );
-
-			$this->output( "Found " . count( $allCategories ) . " categories\n\n" );
-
-			foreach ( $allCategories as $category ) {
-				$this->regenerateCategory(
-					$category, $resolver, $templateGenerator, $formGenerator
-				);
-			}
 		}
 
+		$result = $regenerator->regenerate( $categoryName ?? '' );
+		if ( $result === null ) {
+			$this->fatalError( "Category not found: $categoryName" );
+		}
+
+		if ( $categoryName === null ) {
+			$this->output( "Found " . $result['total'] . " categories\n\n" );
+		}
+
+		// Output format is relied on by deployment scripts: keep the
+		// "Processing:", "✓", "✗", "display:" and "!" markers.
+		foreach ( $result['categories'] as $name => $categoryResult ) {
+			$this->outputCategory( $name, $categoryResult );
+		}
+
+		$regenerator->logOperation(
+			User::newSystemUser( User::MAINTENANCE_SCRIPT_USER, [ 'steal' => true ] ),
+			'generate',
+			'Template/form generation completed (maintenance script)',
+			[
+				'categoryFilter' => $categoryName ?? 'all',
+				'categoriesProcessed' => $result['processed'],
+				'categoriesTotal' => $result['total'],
+				'pagesHashed' => $result['pagesHashed'],
+				'via' => 'maintenance',
+			]
+		);
+
+		$this->output( "Recorded state hashes for {$result['pagesHashed']} schema pages\n" );
 		$this->output( "\nRegeneration complete!\n" );
 	}
 
 	/**
-	 * Regenerate artifacts for a single category
-	 *
-	 * @param \MediaWiki\Extension\SemanticSchemas\Schema\CategoryModel $category
-	 * @param InheritanceResolver $resolver
-	 * @param \MediaWiki\Extension\SemanticSchemas\Generator\TemplateGenerator $templateGenerator
-	 * @param \MediaWiki\Extension\SemanticSchemas\Generator\FormGenerator $formGenerator
+	 * @param string $name
+	 * @param array $r One category's result from ArtifactRegenerator::regenerate()
 	 */
-	private function regenerateCategory(
-		$category, $resolver, $templateGenerator, $formGenerator
-	) {
-		$name = $category->getName();
+	private function outputCategory( string $name, array $r ): void {
 		$this->output( "Processing: $name\n" );
 
-		$effective = $resolver->getEffectiveCategory( $name );
-
-		$result = $templateGenerator->generateAllTemplates( $category, $resolver );
-		if ( $result['success'] ) {
-			$this->output( "  ✓ Generated templates (display: {$result['display']})\n" );
-			foreach ( $result['warnings'] as $warning ) {
+		if ( $r['success'] ) {
+			$this->output( "  ✓ Generated templates (display: {$r['display']})\n" );
+			foreach ( $r['warnings'] as $warning ) {
 				$this->output( "  ! $warning\n" );
 			}
 		} else {
 			$this->output( "  ✗ Template generation failed\n" );
-			foreach ( $result['errors'] as $error ) {
+			foreach ( $r['errors'] as $error ) {
 				$this->output( "    - $error\n" );
 			}
 		}
 
-		if ( $formGenerator->generateAndSaveForm( $effective ) ) {
-			$this->output( "  ✓ Generated form\n" );
-		} else {
-			$this->output( "  ✗ Form generation failed\n" );
-		}
-
-		if ( $formGenerator->generateAndSaveCompositeForm( $effective, $resolver ) ) {
-			$this->output( "  ✓ Generated composite form\n" );
-		} else {
-			$this->output( "  ✗ Composite form generation failed\n" );
-		}
+		$this->output( $r['formSaved'] ? "  ✓ Generated form\n" : "  ✗ Form generation failed\n" );
+		$this->output( $r['compositeFormSaved']
+			? "  ✓ Generated composite form\n"
+			: "  ✗ Composite form generation failed\n" );
 
 		$this->output( "\n" );
 	}

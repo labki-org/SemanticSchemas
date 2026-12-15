@@ -3,8 +3,10 @@
 namespace MediaWiki\Extension\SemanticSchemas\Tests\Integration\Maintenance;
 
 use MediaWiki\Extension\SemanticSchemas\Maintenance\RegenerateArtifacts;
+use MediaWiki\Extension\SemanticSchemas\Tests\SMWIntegrationTestCase;
+use MediaWiki\Extension\SemanticSchemas\Util\Constants;
 use MediaWiki\Maintenance\Maintenance;
-use MediaWikiIntegrationTestCase;
+use MediaWiki\Title\Title;
 use Wikimedia\TestingAccessWrapper;
 
 require_once __DIR__ . '/../../../../maintenance/regenerateArtifacts.php';
@@ -17,8 +19,9 @@ require_once __DIR__ . '/../../../../maintenance/regenerateArtifacts.php';
  *
  * @group Database
  * @covers \MediaWiki\Extension\SemanticSchemas\Maintenance\RegenerateArtifacts
+ * @covers \MediaWiki\Extension\SemanticSchemas\Generator\ArtifactRegenerator
  */
-class RegenerateArtifactsTest extends MediaWikiIntegrationTestCase {
+class RegenerateArtifactsTest extends SMWIntegrationTestCase {
 
 	public function testExecutesWithoutFatalError(): void {
 		$maintenance = new RegenerateArtifacts();
@@ -53,5 +56,38 @@ class RegenerateArtifactsTest extends MediaWikiIntegrationTestCase {
 		} finally {
 			ob_end_clean();
 		}
+	}
+
+	public function testRecordsStateSoValidateReportsNoDrift(): void {
+		$managed = '[[Category:' . Constants::SEMANTICSCHEMAS_MANAGED_CATEGORY . ']]';
+		$this->editPage( Title::makeTitle( NS_CATEGORY, 'Script work' ), $managed );
+		$this->runSMWUpdates();
+		$this->editPage( Title::makeTitle( NS_CATEGORY, 'Script book' ), $managed . '[[Category:Script work]]' );
+		$this->runSMWUpdates();
+
+		$state = $this->getServiceContainer()->get( 'SemanticSchemas.StateManager' );
+		$state->setPageHashes( [ 'Category:Script book' => 'stale-hash' ] );
+		$state->setDirty( true );
+
+		$maintenance = new RegenerateArtifacts();
+		$maintenance->setName( 'regenerateArtifacts' );
+		ob_start();
+		$maintenance->execute();
+		$output = ob_get_clean();
+
+		// Markers that deployment scripts parse.
+		$this->assertStringContainsString( "Processing: Script book\n", $output );
+		$this->assertStringContainsString( '  ✓ Generated templates (display: ', $output );
+		$this->assertStringContainsString( "  ✓ Generated form\n", $output );
+		$this->assertStringContainsString( "  ✓ Generated composite form\n", $output );
+		$this->assertStringNotContainsString( '✗', $output );
+
+		$this->assertFalse( $state->isDirty() );
+		$hashes = $state->getPageHashes();
+		$this->assertNotSame( 'stale-hash', $hashes['Category:Script book']['generated'] );
+		$this->assertArrayHasKey( 'Category:Script work', $hashes );
+
+		$report = $this->getServiceContainer()->get( 'SemanticSchemas.OntologyInspector' )->inspectWikiState();
+		$this->assertSame( [], $report['modifiedPages'] );
 	}
 }
