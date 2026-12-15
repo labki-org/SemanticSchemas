@@ -22,6 +22,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   entry. A new grant, `semanticschemas-generate`, lets bot passwords and
   OAuth consumers use the right (together with an edit grant).
 
+### Changed
+- `maintenance/regenerateArtifacts.php` now runs the same code as
+  `Special:SemanticSchemas/generate` and the API (`ArtifactRegenerator`). It
+  records the schema state under the same rules (only after a fully
+  successful run), so validation no longer reports every page as modified
+  after a server-side regeneration. It is not rate limited, and each run
+  writes a `semanticschemas/generate` log entry as the maintenance script
+  user. A failure in one category is reported and the others still run; the
+  script then exits non-zero. `✗` marks only the step that failed. The output
+  lines are otherwise unchanged, plus a final line on the recorded state.
+  `--category` accepts the same spellings as the API; for a category that
+  others inherit from it records no state and says so.
+
 ### Fixed
 - Regeneration (special page and API) no longer records the schema state
   after a partial run. It stores hashes and clears the dirty flag only when
