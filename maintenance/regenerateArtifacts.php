@@ -85,6 +85,8 @@ class RegenerateArtifacts extends Maintenance {
 			$this->output( "✗ {$result['stateError']}\n" );
 		} elseif ( $result['pagesHashed'] > 0 ) {
 			$this->output( "Recorded state hashes for {$result['pagesHashed']} schema pages\n" );
+		} elseif ( $result['stateNote'] !== null ) {
+			$this->output( "{$result['stateNote']}\n" );
 		} elseif ( $result['processed'] < $result['total'] ) {
 			$failed = $result['total'] - $result['processed'];
 			$this->output( "State not recorded: $failed of {$result['total']} categories failed\n" );

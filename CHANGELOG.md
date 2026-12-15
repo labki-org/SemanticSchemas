@@ -32,7 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   user. A failure in one category is reported and the others still run; the
   script then exits non-zero. `✗` marks only the step that failed. The output
   lines are otherwise unchanged, plus a final line on the recorded state.
-  `--category` accepts the same spellings as the API.
+  `--category` accepts the same spellings as the API; for a category that
+  others inherit from it records no state and says so.
 
 ### Fixed
 - Regeneration (special page and API) no longer records the schema state

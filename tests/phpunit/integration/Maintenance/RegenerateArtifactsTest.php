@@ -123,6 +123,15 @@ class RegenerateArtifactsTest extends SMWIntegrationTestCase {
 		$this->assertStringContainsString( "Processing: Script book\n", $output );
 	}
 
+	public function testParentCategoryRecordsNoState(): void {
+		$this->createSchema();
+		[ $output, $error ] = $this->runScript( [ 'category' => 'Script work' ] );
+		$this->assertNull( $error, 'not a failure' );
+		$this->assertStringContainsString( 'State not recorded: Script book inherit from Script work', $output );
+		$this->assertStringNotContainsString( '✗', $output );
+		$this->assertStringContainsString( 'Regeneration complete', $output );
+	}
+
 	public function testRecordsStateSoValidateReportsNoDrift(): void {
 		$this->createSchema();
 		$this->seedStaleState();
