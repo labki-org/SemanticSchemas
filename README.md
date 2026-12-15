@@ -37,7 +37,7 @@ The extension registers three rights:
 | Right | Default | Purpose |
 | --- | --- | --- |
 | `semanticschemas-view` | `user` | Access `Special:SemanticSchemas` (overview, validate, hierarchy tabs) and `action=semanticschemas-validate`. |
-| `semanticschemas-generate` | `user` | Regenerate templates, forms, and display pages. Because this rewrites artifacts wiki-wide, you may want to scope it to a smaller group. |
+| `semanticschemas-generate` | `user` | Regenerate templates, forms, and display pages (Generate tab and `action=semanticschemas-generate`). Because this rewrites artifacts wiki-wide, you may want to scope it to a smaller group. |
 | `semanticschemas-bypass-ratelimit` | `sysop` | Skip the rate limit on generate operations. |
 
 Generation additionally requires the standard MediaWiki `edit` right, so users on a private wiki who lack `edit` cannot trigger writes regardless of `semanticschemas-generate`. See [installation.md](docs/getting-started/installation.md#permissions) for the full rationale.
@@ -49,7 +49,7 @@ $wgGroupPermissions['user']['semanticschemas-generate'] = false;
 $wgGroupPermissions['schema-editor']['semanticschemas-generate'] = true;
 ```
 
-Bot passwords and OAuth consumers get `semanticschemas-view` through the standard `basic` grant.
+Bot passwords and OAuth consumers get `semanticschemas-view` through the standard `basic` grant. To let a bot regenerate, give its bot password (Special:BotPasswords) the grants `basic`, `editpage` and `semanticschemas-generate` ("Regenerate SemanticSchemas templates and forms"); the account itself also needs the `semanticschemas-generate` and `edit` rights.
 
 `Special:CreateSemanticPage` uses the standard MediaWiki `createpage` right and needs no extra configuration.
 
@@ -96,6 +96,21 @@ curl "https://wiki.example.org/api.php?action=semanticschemas-validate&format=js
 It returns `errors`, `warnings` and `modifiedpages` (schema pages changed
 outside SemanticSchemas since the last generation), with counts. Unlike the
 special page's Validate tab, it never writes the state page.
+
+```bash
+# Regenerate (POST, CSRF token, semanticschemas-generate + edit rights)
+curl -X POST "https://wiki.example.org/api.php" \
+  --data-urlencode "action=semanticschemas-generate" \
+  --data-urlencode "category=Person" \
+  --data-urlencode "token=$CSRF_TOKEN" --data "format=json" -b cookies.txt
+```
+
+Omit `category` to regenerate every category. The response lists each
+category with `success`, `errors` and `warnings`; `result` is `Success` only
+when every template and form was saved and the schema state was recorded.
+The state (used by validation to detect drift) is recorded only by a fully
+successful run: a full run stores all hashes and clears the dirty flag, a
+single-category run updates only that category's hash.
 
 #### Maintenance Scripts
 

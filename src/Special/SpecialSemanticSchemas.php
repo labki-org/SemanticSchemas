@@ -1105,15 +1105,22 @@ class SpecialSemanticSchemas extends SpecialPage {
 				'categoriesProcessed' => $result['processed'],
 				'categoriesTotal' => $result['total'],
 				'pagesHashed' => $result['pagesHashed'],
+				'complete' => $result['complete'],
 			] );
 
-			$output->addHTML(
-				Html::successBox(
-					htmlspecialchars( $this->msg( 'semanticschemas-generate-success' )
-						->numParams( $result['processed'], $result['total'] )
-						->text(), ENT_QUOTES )
-				)
-			);
+			$summary = htmlspecialchars( $this->msg( 'semanticschemas-generate-success' )
+				->numParams( $result['processed'], $result['total'] )
+				->text(), ENT_QUOTES );
+			if ( $result['complete'] ) {
+				$output->addHTML( Html::successBox( $summary ) );
+			} else {
+				$output->addHTML( Html::errorBox( $summary ) );
+			}
+			if ( $result['stateError'] !== null ) {
+				$output->addHTML( Html::errorBox(
+					htmlspecialchars( $this->msg( 'semanticschemas-generate-state-not-saved' )->text(), ENT_QUOTES )
+				) );
+			}
 		} catch ( \Exception $e ) {
 			$this->logOperation( 'generate', 'Generation exception: ' . $e->getMessage(), [
 				'exception' => get_class( $e ),

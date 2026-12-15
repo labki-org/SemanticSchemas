@@ -16,9 +16,11 @@ use MediaWiki\Title\Title;
  *   api.php?action=semanticschemas-generate[&category=Name]&token=...
  *
  * Runs the same code as Special:SemanticSchemas/generate (ArtifactRegenerator):
- * the same pages are written, the same state hashes are stored, the dirty
- * flag is cleared, the same rate limit applies and the same log entry is
- * written.
+ * the same pages are written, the state is recorded under the same rules
+ * (see ArtifactRegenerator::regenerate()), the same rate limit applies and
+ * the same log entry is written. result is "Success" only when every
+ * category's templates and forms were saved and the state, if due, was
+ * recorded; otherwise "Partial".
  *
  * Requires the 'semanticschemas-generate' and 'edit' rights, like the
  * special page.
@@ -51,12 +53,28 @@ class ApiSemanticSchemasGenerate extends ApiBase {
 			);
 		}
 
+		$block = $this->getUser()->getBlock();
+		if ( $block ) {
+			$this->dieBlocked( $block );
+		}
+
 		$params = $this->extractRequestParams();
-		$categoryName = preg_replace( '/^Category:/i', '', trim( $params['category'] ?? '' ) );
+		$requested = trim( $params['category'] ?? '' );
+		$categoryName = '';
+		if ( $requested !== '' ) {
+			// Resolve before spending a rate-limit slot.
+			$categoryName = $this->regenerator->resolveCategoryName( $requested );
+			if ( $categoryName === null ) {
+				$this->dieWithError(
+					[ 'apierror-semanticschemas-unknown-category', wfEscapeWikiText( $requested ) ],
+					'unknowncategory'
+				);
+			}
+		}
 
 		if ( $this->regenerator->checkRateLimit( $this->getUser(), 'generate' ) ) {
 			$this->dieWithError(
-				[ 'semanticschemas-ratelimit-exceeded', $this->regenerator->getRateLimitPerHour() ],
+				[ 'apierror-semanticschemas-ratelimited', $this->regenerator->getRateLimitPerHour() ],
 				'ratelimited'
 			);
 		}
@@ -64,9 +82,12 @@ class ApiSemanticSchemasGenerate extends ApiBase {
 		$result = $this->regenerator->regenerate( $categoryName );
 		if ( $result === null ) {
 			$this->dieWithError(
-				[ 'apierror-semanticschemas-unknown-category', wfEscapeWikiText( $categoryName ) ],
+				[ 'apierror-semanticschemas-unknown-category', wfEscapeWikiText( $requested ) ],
 				'unknowncategory'
 			);
+		}
+		if ( $result['stateError'] !== null ) {
+			$this->addWarning( [ 'apiwarn-semanticschemas-state-not-saved' ] );
 		}
 
 		$this->regenerator->logOperation( $this->getUser(), 'generate', 'Template/form generation completed', [
@@ -74,6 +95,7 @@ class ApiSemanticSchemasGenerate extends ApiBase {
 			'categoriesProcessed' => $result['processed'],
 			'categoriesTotal' => $result['total'],
 			'pagesHashed' => $result['pagesHashed'],
+			'complete' => $result['complete'],
 			'via' => 'api',
 		] );
 
@@ -93,10 +115,12 @@ class ApiSemanticSchemasGenerate extends ApiBase {
 		ApiResult::setIndexedTagName( $categories, 'category' );
 
 		$this->getResult()->addValue( null, $this->getModuleName(), [
-			'result' => $result['processed'] === $result['total'] ? 'Success' : 'Partial',
+			'result' => $result['complete'] ? 'Success' : 'Partial',
 			'processed' => $result['processed'],
 			'total' => $result['total'],
 			'pageshashed' => $result['pagesHashed'],
+			'staterecorded' => $result['pagesHashed'] > 0,
+			ApiResult::META_BC_BOOLS => [ 'staterecorded' ],
 			'categories' => $categories,
 		] );
 	}

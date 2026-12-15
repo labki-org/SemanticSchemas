@@ -66,7 +66,7 @@ The extension registers three user rights:
 | Right | Default group | Purpose |
 | --- | --- | --- |
 | `semanticschemas-view` | `user` | Access `Special:SemanticSchemas` (overview, validate, hierarchy tabs) and `action=semanticschemas-validate`. |
-| `semanticschemas-generate` | `user` | Regenerate templates, forms, and display pages from the schema. |
+| `semanticschemas-generate` | `user` | Regenerate templates, forms, and display pages from the schema (Generate tab and `action=semanticschemas-generate`). |
 | `semanticschemas-bypass-ratelimit` | `sysop` | Skip the rate limit on generate operations. |
 
 The defaults follow the MediaWiki "soft security" model: anyone logged in can view and generate, since generation produces artifacts that are revertible like any other page edit.
@@ -86,7 +86,7 @@ $wgGroupPermissions['schema-editor']['semanticschemas-generate'] = true;
 $wgGroupPermissions['schema-editor']['semanticschemas-bypass-ratelimit'] = true;
 ```
 
-**Bot passwords and OAuth:** the standard `basic` grant includes `semanticschemas-view`, so a bot password can call `action=semanticschemas-validate`.
+**Bot passwords and OAuth:** the standard `basic` grant includes `semanticschemas-view`, so a bot password can call `action=semanticschemas-validate`. Regenerating needs the extension's own grant `semanticschemas-generate` (administration group, risk "vandalism") next to `editpage`: create the bot password at Special:BotPasswords with `basic`, `editpage` and `semanticschemas-generate`. The API applies the same checks as the special page: both rights, no block, the hourly rate limit and a CSRF token.
 
 `Special:CreateSemanticPage` uses MediaWiki's standard `createpage` right and is available to anyone who can create pages.
 

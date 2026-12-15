@@ -18,9 +18,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   categories, or one with `category=`) through the API. It requires POST, a
   CSRF token and the `semanticschemas-generate` and `edit` rights, and runs
   the same code as `Special:SemanticSchemas/generate` (now
-  `ArtifactRegenerator`): the same pages, state hashes, rate limit and log
+  `ArtifactRegenerator`): the same pages, state rules, rate limit and log
   entry. A new grant, `semanticschemas-generate`, lets bot passwords and
   OAuth consumers use the right (together with an edit grant).
+
+### Fixed
+- Regeneration (special page and API) no longer records the schema state
+  after a partial run. It stores hashes and clears the dirty flag only when
+  every category's templates, form and composite form were saved; a
+  single-category run updates only that category's hash; a failure to save
+  the state page is reported. Before, validation could report a clean schema
+  over stale templates.
 
 ## [0.3.0] - 2026-12-02
 

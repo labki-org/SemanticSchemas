@@ -27,6 +27,9 @@ curl "http://wiki.example.org/api.php?action=semanticschemas-validate&format=jso
 ```
 Returns `errors`, `warnings`, `modifiedpages` and their counts. Needs `semanticschemas-view` (in the `basic` grant for bot passwords).
 
+### Generate
+POST `action=semanticschemas-generate` with a CSRF `token` and optional `category`. Needs `semanticschemas-generate` and `edit`; bot passwords need the grants `basic`, `editpage`, `semanticschemas-generate`.
+
 ## Property Views
 
 The properties section has two tabs:

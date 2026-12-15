@@ -3,12 +3,15 @@
 namespace MediaWiki\Extension\SemanticSchemas\Generator;
 
 use MediaWiki\Config\Config;
+use MediaWiki\Extension\SemanticSchemas\Schema\CategoryModel;
 use MediaWiki\Extension\SemanticSchemas\Schema\InheritanceResolver;
 use MediaWiki\Extension\SemanticSchemas\Store\PageHashComputer;
 use MediaWiki\Extension\SemanticSchemas\Store\StateManager;
 use MediaWiki\Extension\SemanticSchemas\Store\WikiCategoryStore;
 use MediaWiki\Extension\SemanticSchemas\Store\WikiPropertyStore;
+use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\SpecialPage\SpecialPage;
+use MediaWiki\Title\Title;
 use MediaWiki\User\User;
 use ObjectCacheFactory;
 
@@ -56,20 +59,58 @@ class ArtifactRegenerator {
 	}
 
 	/**
-	 * Regenerate artifacts for one category (by name) or, with '', for all,
-	 * then store the hashes of every category and property page and clear
-	 * the dirty flag.
+	 * Canonical name of a schema category, or null if there is none.
+	 *
+	 * Accepts the name with or without the "Category:" prefix and in any form
+	 * MediaWiki normalises (underscores, first-letter case). Names that are
+	 * not valid titles or carry a fragment are rejected.
+	 *
+	 * @param string $input
+	 * @return string|null
+	 */
+	public function resolveCategoryName( string $input ): ?string {
+		$name = preg_replace( '/^\s*Category\s*:/i', '', trim( $input ) );
+		if ( $name === '' || str_contains( $name, '#' ) ) {
+			return null;
+		}
+		$title = Title::makeTitleSafe( NS_CATEGORY, $name );
+		if ( !$title || $title->hasFragment() ) {
+			return null;
+		}
+		$category = $this->categoryStore->readCategory( $title->getText() );
+		return $category ? $category->getName() : null;
+	}
+
+	/**
+	 * Regenerate artifacts for one category (by name) or, with '', for all.
 	 *
 	 * A failure in one category is recorded in its result and does not stop
-	 * the others.
+	 * the others. A category succeeds only if its templates, its form and its
+	 * composite form were all saved.
+	 *
+	 * The schema state is recorded only when it is true:
+	 *   - a full run in which every category succeeded stores the hashes of
+	 *     every category and property page and clears the dirty flag;
+	 *   - a single-category run that succeeded stores only that category's
+	 *     hash and leaves the dirty flag and all other hashes alone;
+	 *   - a run with any failure leaves the state untouched, so validation
+	 *     keeps reporting the drift.
+	 * Hashes are computed from the schema read at the start of the run, i.e.
+	 * the schema the artifacts were generated from.
 	 *
 	 * @param string $categoryName Category name, or '' for all categories
 	 * @return array{
-	 *   categories: array<string, array{success: bool, errors: string[], warnings: string[]}>,
+	 *   categories: array<string, array{success: bool, errors: string[], warnings: string[],
+	 *     display: string, formSaved: bool, compositeFormSaved: bool}>,
 	 *   processed: int,
 	 *   total: int,
-	 *   pagesHashed: int
-	 * }|null Null when the named category does not exist (nothing is written)
+	 *   complete: bool,
+	 *   pagesHashed: int,
+	 *   stateError: ?string
+	 * }|null Null when the named category does not exist (nothing is written).
+	 *   complete: every target succeeded and the state, if due, was saved.
+	 *   pagesHashed: number of hashes stored (0 when the state was not touched).
+	 *   stateError: set when saving the state failed.
 	 */
 	public function regenerate( string $categoryName = '' ): ?array {
 		$categoryMap = [];
@@ -80,68 +121,111 @@ class ArtifactRegenerator {
 		if ( $categoryName === '' ) {
 			$targets = array_keys( $categoryMap );
 		} else {
-			$single = $this->categoryStore->readCategory( $categoryName );
-			if ( !$single ) {
+			$resolved = $this->resolveCategoryName( $categoryName );
+			if ( $resolved === null || !isset( $categoryMap[$resolved] ) ) {
 				return null;
 			}
-			$targets = [ $single->getName() ];
+			$targets = [ $resolved ];
 		}
+
+		// Hash the schema the artifacts are generated from, before generating.
+		$pageHashes = $categoryName === ''
+			? $this->computeAllSchemaHashes( $categoryMap )
+			: [ "Category:{$targets[0]}" => $this->hashComputer->computeCategoryModelHash(
+				$categoryMap[$targets[0]] ) ];
 
 		$resolver = new InheritanceResolver( $categoryMap );
 		$results = [];
 		$processed = 0;
 
 		foreach ( $targets as $name ) {
-			if ( !isset( $categoryMap[$name] ) ) {
-				throw new \RuntimeException( "Category '$name' not found in category map" );
-			}
-			$category = $categoryMap[$name];
-			$effective = $resolver->getEffectiveCategory( $name );
-
-			try {
-				$templateResult = $this->templateGenerator->generateAllTemplates( $category, $resolver );
-				$this->formGenerator->generateAndSaveAllForms( $effective, $resolver );
-				$results[$name] = [
-					'success' => (bool)$templateResult['success'],
-					'errors' => $templateResult['success'] ? [] : $templateResult['errors'],
-					'warnings' => $templateResult['warnings'],
-				];
-				if ( $templateResult['success'] ) {
-					$processed++;
-				}
-			} catch ( \Exception $e ) {
-				wfLogWarning( "SemanticSchemas generate failed for category '$name': " . $e->getMessage() );
-				$results[$name] = [
-					'success' => false,
-					'errors' => [ $e->getMessage() ],
-					'warnings' => [],
-				];
+			$results[$name] = $this->regenerateCategory( $name, $categoryMap[$name], $resolver );
+			if ( $results[$name]['success'] ) {
+				$processed++;
 			}
 		}
 
-		$pageHashes = $this->computeAllSchemaHashes();
-		if ( $pageHashes ) {
-			$this->stateManager->setPageHashes( $pageHashes );
-			$this->stateManager->clearDirty();
+		$allSucceeded = $processed === count( $targets );
+		$stateError = null;
+		$pagesHashed = 0;
+		if ( $allSucceeded && $pageHashes ) {
+			$saved = $this->stateManager->setPageHashes( $pageHashes );
+			if ( $saved && $categoryName === '' ) {
+				$saved = $this->stateManager->clearDirty();
+			}
+			if ( $saved ) {
+				$pagesHashed = count( $pageHashes );
+			} else {
+				$stateError = 'Could not save the schema state page ('
+					. $this->stateManager->getPageTitle()->getPrefixedText() . ')';
+				LoggerFactory::getInstance( 'SemanticSchemas' )->warning( $stateError );
+			}
 		}
 
 		return [
 			'categories' => $results,
 			'processed' => $processed,
 			'total' => count( $targets ),
-			'pagesHashed' => count( $pageHashes ),
+			'complete' => $allSucceeded && $stateError === null,
+			'pagesHashed' => $pagesHashed,
+			'stateError' => $stateError,
 		];
+	}
+
+	/**
+	 * @param string $name
+	 * @param CategoryModel $category
+	 * @param InheritanceResolver $resolver
+	 * @return array{success: bool, errors: string[], warnings: string[],
+	 *   display: string, formSaved: bool, compositeFormSaved: bool}
+	 */
+	private function regenerateCategory( string $name, CategoryModel $category, InheritanceResolver $resolver ): array {
+		$result = [
+			'success' => false,
+			'errors' => [],
+			'warnings' => [],
+			'display' => '',
+			'formSaved' => false,
+			'compositeFormSaved' => false,
+		];
+		try {
+			$effective = $resolver->getEffectiveCategory( $name );
+			$templateResult = $this->templateGenerator->generateAllTemplates( $category, $resolver );
+			$result['warnings'] = $templateResult['warnings'];
+			$result['display'] = $templateResult['display'];
+			if ( !$templateResult['success'] ) {
+				$result['errors'] = $templateResult['errors'];
+			}
+			$result['formSaved'] = $this->formGenerator->generateAndSaveForm( $effective );
+			if ( !$result['formSaved'] ) {
+				$result['errors'][] = 'Failed to save the form';
+			}
+			$result['compositeFormSaved'] = $this->formGenerator->generateAndSaveCompositeForm( $effective, $resolver );
+			if ( !$result['compositeFormSaved'] ) {
+				$result['errors'][] = 'Failed to save the composite form';
+			}
+			$result['success'] = $templateResult['success'] && $result['formSaved'] && $result['compositeFormSaved'];
+		} catch ( \Exception $e ) {
+			LoggerFactory::getInstance( 'SemanticSchemas' )->warning(
+				"Generate failed for category '{category}': {message}",
+				[ 'category' => $name, 'message' => $e->getMessage() ]
+			);
+			$result['errors'][] = $e->getMessage();
+		}
+		return $result;
 	}
 
 	/**
 	 * Compute hashes for all schema entities (categories, properties).
 	 *
+	 * @param CategoryModel[]|null $categories Categories already read, or null to read them
+	 *
 	 * @return array<string, string> Map of page names to their computed hashes
 	 */
-	public function computeAllSchemaHashes(): array {
+	public function computeAllSchemaHashes( ?array $categories = null ): array {
 		$pageHashes = [];
 
-		foreach ( $this->categoryStore->getAllCategories() as $category ) {
+		foreach ( $categories ?? $this->categoryStore->getAllCategories() as $category ) {
 			$name = $category->getName();
 			$pageHashes["Category:$name"] = $this->hashComputer->computeCategoryModelHash( $category );
 		}
