@@ -92,7 +92,9 @@ class ArtifactRegenerator {
 	 *   - a full run in which every category succeeded stores the hashes of
 	 *     every category and property page and clears the dirty flag;
 	 *   - a single-category run that succeeded stores only that category's
-	 *     hash and leaves the dirty flag and all other hashes alone;
+	 *     hash and leaves the dirty flag and all other hashes alone, unless
+	 *     other categories inherit from it (their artifacts are now stale):
+	 *     then it stores nothing and says so in stateNote;
 	 *   - a run with any failure leaves the state untouched, so validation
 	 *     keeps reporting the drift.
 	 * Hashes are computed from the schema read at the start of the run, i.e.
@@ -105,12 +107,14 @@ class ArtifactRegenerator {
 	 *   total: int,
 	 *   complete: bool,
 	 *   pagesHashed: int,
-	 *   stateError: ?string
+	 *   stateError: ?string,
+	 *   stateNote: ?string
 	 * }|null Null when the named category does not exist (nothing is written).
 	 *   categories: per category, as regenerateCategory() returns.
 	 *   complete: every target succeeded and the state, if due, was saved.
 	 *   pagesHashed: number of hashes stored (0 when the state was not touched).
 	 *   stateError: set when saving the state failed.
+	 *   stateNote: set when a successful single-category run recorded no state.
 	 */
 	public function regenerate( string $categoryName = '' ): ?array {
 		$categoryMap = [];
@@ -147,7 +151,18 @@ class ArtifactRegenerator {
 
 		$allSucceeded = $processed === count( $targets );
 		$stateError = null;
+		$stateNote = null;
 		$pagesHashed = 0;
+		if ( $allSucceeded && $categoryName !== '' ) {
+			// Descendants' templates and forms include the target's fields, so
+			// they are now stale too; recording the target's hash would hide that.
+			$descendants = $this->getDescendants( $targets[0], $categoryMap, $resolver );
+			if ( $descendants ) {
+				$pageHashes = [];
+				$stateNote = "State not recorded: " . implode( ', ', $descendants )
+					. " inherit from {$targets[0]}; regenerate all categories to record it";
+			}
+		}
 		if ( $allSucceeded && $pageHashes ) {
 			$saved = $this->stateManager->setPageHashes( $pageHashes );
 			if ( $saved && $categoryName === '' ) {
@@ -169,7 +184,35 @@ class ArtifactRegenerator {
 			'complete' => $allSucceeded && $stateError === null,
 			'pagesHashed' => $pagesHashed,
 			'stateError' => $stateError,
+			'stateNote' => $stateNote,
 		];
+	}
+
+	/**
+	 * Categories that inherit from $name, directly or indirectly.
+	 *
+	 * @param string $name
+	 * @param CategoryModel[] $categoryMap
+	 * @param InheritanceResolver $resolver
+	 * @return string[]
+	 */
+	private function getDescendants( string $name, array $categoryMap, InheritanceResolver $resolver ): array {
+		$descendants = [];
+		foreach ( array_keys( $categoryMap ) as $other ) {
+			if ( $other === $name ) {
+				continue;
+			}
+			try {
+				if ( in_array( $name, $resolver->getAncestors( $other ), true ) ) {
+					$descendants[] = $other;
+				}
+			} catch ( \RuntimeException $e ) {
+				// An invalid hierarchy elsewhere: be safe and treat it as a descendant.
+				$descendants[] = $other;
+			}
+		}
+		sort( $descendants );
+		return $descendants;
 	}
 
 	/**

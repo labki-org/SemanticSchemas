@@ -89,6 +89,9 @@ class ApiSemanticSchemasGenerate extends ApiBase {
 		if ( $result['stateError'] !== null ) {
 			$this->addWarning( [ 'apiwarn-semanticschemas-state-not-saved' ] );
 		}
+		if ( $result['stateNote'] !== null ) {
+			$this->addWarning( [ 'apiwarn-semanticschemas-state-not-recorded', wfEscapeWikiText( $categoryName ) ] );
+		}
 
 		$this->regenerator->logOperation( $this->getUser(), 'generate', 'Template/form generation completed', [
 			'categoryFilter' => $categoryName ?: 'all',

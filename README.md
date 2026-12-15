@@ -110,7 +110,10 @@ category with `success`, `errors` and `warnings`; `result` is `Success` only
 when every template and form was saved and the schema state was recorded.
 The state (used by validation to detect drift) is recorded only by a fully
 successful run: a full run stores all hashes and clears the dirty flag, a
-single-category run updates only that category's hash.
+single-category run updates only that category's hash, and records nothing
+if other categories inherit from it (their artifacts change too; run a full
+regeneration then). Property changes and the dirty flag are only cleared by a
+full run.
 
 #### Maintenance Scripts
 

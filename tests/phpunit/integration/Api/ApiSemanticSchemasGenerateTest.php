@@ -244,6 +244,58 @@ class ApiSemanticSchemasGenerateTest extends ApiTestCase {
 		$this->assertSame( [ 'Category:' . self::WORK ], $this->modifiedPages() );
 	}
 
+	public function testSingleCategoryRecordsOnlyItsOwnHash(): void {
+		$this->installSchema();
+		$this->assertSame( 'Success', $this->generateViaApi()['result'] );
+
+		// Change both categories, then regenerate only BOOK (a leaf).
+		$managed = '[[Category:' . Constants::SEMANTICSCHEMAS_MANAGED_CATEGORY . ']]';
+		$this->editPage( Title::makeTitle( NS_CATEGORY, self::WORK ), $managed . '[[Category:Api generate other]]' );
+		$this->editPage( Title::makeTitle( NS_CATEGORY, self::BOOK ),
+			$managed . '[[Category:' . self::WORK . ']][[Has description::Changed]]' );
+		$this->runSMWUpdates();
+		$this->assertSame( [ 'Category:' . self::BOOK, 'Category:' . self::WORK ], $this->sorted( $this->modifiedPages() ) );
+
+		$result = $this->generateViaApi( [ 'category' => self::BOOK ] );
+		$this->assertSame( 'Success', $result['result'] );
+		$this->assertTrue( $result['staterecorded'] );
+		$this->assertSame( [ 'Category:' . self::WORK ], $this->modifiedPages() );
+	}
+
+	public function testSingleCategoryWithDescendantsRecordsNothing(): void {
+		$this->installSchema();
+		$this->assertSame( 'Success', $this->generateViaApi()['result'] );
+
+		// Give the parent a property: BOOK inherits it, so BOOK's form is stale
+		// after regenerating WORK alone.
+		$managed = '[[Category:' . Constants::SEMANTICSCHEMAS_MANAGED_CATEGORY . ']]';
+		$this->editPage( Title::makeTitle( NS_CATEGORY, self::WORK ),
+			$managed . "{{#subobject:\n |@category=Property field\n | For property = Property:Has api generate title\n"
+			. " | Is required = false\n | Has sort order = 1\n}}" );
+		$this->runSMWUpdates();
+		$this->assertSame( [ 'Category:' . self::WORK ], $this->modifiedPages() );
+
+		[ $data ] = $this->doApiRequestWithToken(
+			[ 'action' => 'semanticschemas-generate', 'category' => self::WORK, 'formatversion' => 2 ],
+			null,
+			static::getTestSysop()->getUser()
+		);
+		$result = $data['semanticschemas-generate'];
+		$this->assertSame( 'Success', $result['result'] );
+		$this->assertFalse( $result['staterecorded'] );
+		$this->assertStringContainsString( 'inherit from', json_encode( $data['warnings'] ?? [] ) );
+		$this->assertSame( [ 'Category:' . self::WORK ], $this->modifiedPages() );
+
+		// A full run then records everything.
+		$this->assertSame( 'Success', $this->generateViaApi()['result'] );
+		$this->assertSame( [], $this->modifiedPages() );
+	}
+
+	private function sorted( array $list ): array {
+		sort( $list );
+		return $list;
+	}
+
 	public function testFailedFormLeavesStateUntouched(): void {
 		$this->installSchema();
 		$services = $this->getServiceContainer();

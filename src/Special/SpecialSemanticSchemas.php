@@ -1116,6 +1116,11 @@ class SpecialSemanticSchemas extends SpecialPage {
 			} else {
 				$output->addHTML( Html::errorBox( $summary ) );
 			}
+			if ( $result['stateNote'] !== null ) {
+				$output->addHTML( Html::warningBox(
+					htmlspecialchars( $this->msg( 'semanticschemas-generate-state-not-recorded', $categoryName )->text(), ENT_QUOTES )
+				) );
+			}
 			if ( $result['stateError'] !== null ) {
 				$output->addHTML( Html::errorBox(
 					htmlspecialchars( $this->msg( 'semanticschemas-generate-state-not-saved' )->text(), ENT_QUOTES )

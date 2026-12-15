@@ -45,7 +45,7 @@ The one regeneration path shared by Special:SemanticSchemas/generate and
 `action=semanticschemas-generate`: generates each category's templates, form
 and composite form, records the schema state hashes only when the run fully
 succeeded (all categories for a full run; only the target's hash for a
-single-category run), and owns the generate rate limit and log entry.
+single-category run, unless other categories inherit from it), and owns the generate rate limit and log entry.
 
 ### Parser Module (`Parser/`)
 

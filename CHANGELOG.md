@@ -26,7 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Regeneration (special page and API) no longer records the schema state
   after a partial run. It stores hashes and clears the dirty flag only when
   every category's templates, form and composite form were saved; a
-  single-category run updates only that category's hash; a failure to save
+  single-category run updates only that category's hash (nothing if other
+  categories inherit from it); a failure to save
   the state page is reported. Before, validation could report a clean schema
   over stale templates.
 
