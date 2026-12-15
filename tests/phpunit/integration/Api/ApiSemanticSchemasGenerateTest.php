@@ -254,7 +254,10 @@ class ApiSemanticSchemasGenerateTest extends ApiTestCase {
 		$this->editPage( Title::makeTitle( NS_CATEGORY, self::BOOK ),
 			$managed . '[[Category:' . self::WORK . ']][[Has description::Changed]]' );
 		$this->runSMWUpdates();
-		$this->assertSame( [ 'Category:' . self::BOOK, 'Category:' . self::WORK ], $this->sorted( $this->modifiedPages() ) );
+		$this->assertSame(
+			[ 'Category:' . self::BOOK, 'Category:' . self::WORK ],
+			$this->sorted( $this->modifiedPages() )
+		);
 
 		$result = $this->generateViaApi( [ 'category' => self::BOOK ] );
 		$this->assertSame( 'Success', $result['result'] );

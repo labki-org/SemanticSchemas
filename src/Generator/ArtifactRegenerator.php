@@ -206,7 +206,7 @@ class ArtifactRegenerator {
 				if ( in_array( $name, $resolver->getAncestors( $other ), true ) ) {
 					$descendants[] = $other;
 				}
-			} catch ( \RuntimeException $e ) {
+			} catch ( \RuntimeException ) {
 				// An invalid hierarchy elsewhere: be safe and treat it as a descendant.
 				$descendants[] = $other;
 			}
