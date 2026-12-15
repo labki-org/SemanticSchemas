@@ -221,6 +221,8 @@ class ArtifactRegenerator {
 	 * @param InheritanceResolver $resolver
 	 * @return array{
 	 *   success: bool,
+	 *   templatesSaved: bool,
+	 *   exception: ?string,
 	 *   errors: string[],
 	 *   warnings: string[],
 	 *   display: string,
@@ -231,6 +233,8 @@ class ArtifactRegenerator {
 	private function regenerateCategory( string $name, CategoryModel $category, InheritanceResolver $resolver ): array {
 		$result = [
 			'success' => false,
+			'templatesSaved' => false,
+			'exception' => null,
 			'errors' => [],
 			'warnings' => [],
 			'display' => '',
@@ -242,6 +246,7 @@ class ArtifactRegenerator {
 			$templateResult = $this->templateGenerator->generateAllTemplates( $category, $resolver );
 			$result['warnings'] = $templateResult['warnings'];
 			$result['display'] = $templateResult['display'];
+			$result['templatesSaved'] = (bool)$templateResult['success'];
 			if ( !$templateResult['success'] ) {
 				$result['errors'] = $templateResult['errors'];
 			}
@@ -260,6 +265,7 @@ class ArtifactRegenerator {
 				[ 'category' => $name, 'message' => $e->getMessage() ]
 			);
 			$result['errors'][] = $e->getMessage();
+			$result['exception'] = $e->getMessage();
 		}
 		return $result;
 	}

@@ -19,12 +19,16 @@ require_once "$IP/maintenance/Maintenance.php";
  * Maintenance script to regenerate templates and forms.
  *
  * Runs the same code as Special:SemanticSchemas/generate and
- * action=semanticschemas-generate (ArtifactRegenerator), so it also records
- * the schema state hashes and clears the dirty flag. Server operators are not
- * rate limited; each run writes a semanticschemas/generate log entry as the
- * maintenance script user.
+ * action=semanticschemas-generate (ArtifactRegenerator), so it records the
+ * schema state under the same rules: only after a fully successful run.
+ * Server operators are not rate limited; each run writes a
+ * semanticschemas/generate log entry as the maintenance script user.
+ *
+ * Exits non-zero when any category, form or the state save failed.
  */
 class RegenerateArtifacts extends Maintenance {
+
+	private const FORM_ERRORS = [ 'Failed to save the form', 'Failed to save the composite form' ];
 
 	public function __construct() {
 		parent::__construct();
@@ -34,26 +38,31 @@ class RegenerateArtifacts extends Maintenance {
 	}
 
 	public function execute() {
-		$categoryName = $this->getOption( 'category' );
+		$requested = $this->getOption( 'category' );
 		$regenerator = SemanticSchemasServices::getArtifactRegenerator( $this->getServiceContainer() );
 
-		if ( $categoryName !== null ) {
+		$categoryName = '';
+		if ( $requested !== null ) {
+			$categoryName = $regenerator->resolveCategoryName( $requested );
+			if ( $categoryName === null ) {
+				$this->fatalError( "Category not found: $requested" );
+			}
 			$this->output( "Regenerating artifacts for category: $categoryName\n" );
 		} else {
 			$this->output( "Regenerating artifacts for all categories...\n\n" );
 		}
 
-		$result = $regenerator->regenerate( $categoryName ?? '' );
+		$result = $regenerator->regenerate( $categoryName );
 		if ( $result === null ) {
-			$this->fatalError( "Category not found: $categoryName" );
+			$this->fatalError( "Category not found: $requested" );
 		}
 
-		if ( $categoryName === null ) {
+		if ( $requested === null ) {
 			$this->output( "Found " . $result['total'] . " categories\n\n" );
 		}
 
-		// Output format is relied on by deployment scripts: keep the
-		// "Processing:", "✓", "✗", "display:" and "!" markers.
+		// Output format is relied on by deployment scripts (~/regen-wikis.sh
+		// counts "Processing:" and "✗" lines and reads "display:" and "!").
 		foreach ( $result['categories'] as $name => $categoryResult ) {
 			$this->outputCategory( $name, $categoryResult );
 		}
@@ -63,15 +72,27 @@ class RegenerateArtifacts extends Maintenance {
 			'generate',
 			'Template/form generation completed (maintenance script)',
 			[
-				'categoryFilter' => $categoryName ?? 'all',
+				'categoryFilter' => $categoryName ?: 'all',
 				'categoriesProcessed' => $result['processed'],
 				'categoriesTotal' => $result['total'],
 				'pagesHashed' => $result['pagesHashed'],
+				'complete' => $result['complete'],
 				'via' => 'maintenance',
 			]
 		);
 
-		$this->output( "Recorded state hashes for {$result['pagesHashed']} schema pages\n" );
+		if ( $result['stateError'] !== null ) {
+			$this->output( "✗ {$result['stateError']}\n" );
+		} elseif ( $result['pagesHashed'] > 0 ) {
+			$this->output( "Recorded state hashes for {$result['pagesHashed']} schema pages\n" );
+		} elseif ( $result['processed'] < $result['total'] ) {
+			$failed = $result['total'] - $result['processed'];
+			$this->output( "State not recorded: $failed of {$result['total']} categories failed\n" );
+		}
+
+		if ( !$result['complete'] ) {
+			$this->fatalError( "\nRegeneration finished with errors." );
+		}
 		$this->output( "\nRegeneration complete!\n" );
 	}
 
@@ -82,14 +103,19 @@ class RegenerateArtifacts extends Maintenance {
 	private function outputCategory( string $name, array $r ): void {
 		$this->output( "Processing: $name\n" );
 
-		if ( $r['success'] ) {
+		if ( $r['exception'] !== null ) {
+			$this->output( "  ✗ Generation failed: {$r['exception']}\n\n" );
+			return;
+		}
+
+		if ( $r['templatesSaved'] ) {
 			$this->output( "  ✓ Generated templates (display: {$r['display']})\n" );
 			foreach ( $r['warnings'] as $warning ) {
 				$this->output( "  ! $warning\n" );
 			}
 		} else {
 			$this->output( "  ✗ Template generation failed\n" );
-			foreach ( $r['errors'] as $error ) {
+			foreach ( array_diff( $r['errors'], self::FORM_ERRORS ) as $error ) {
 				$this->output( "    - $error\n" );
 			}
 		}

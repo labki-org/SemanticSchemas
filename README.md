@@ -127,6 +127,11 @@ php extensions/SemanticSchemas/maintenance/regenerateArtifacts.php
 php extensions/SemanticSchemas/maintenance/regenerateArtifacts.php --category=Person
 ```
 
+The script runs the same code as the Generate tab and the API, records the
+schema state after a fully successful run, writes a log entry as
+"Maintenance script", and exits non-zero if any category, form or the state
+save failed. It is not rate limited.
+
 ## Schema Format
 
 A category's fields are declared on its page with `{{#subobject:|@category=Property field|For property=Property:Has full name|Is required=true}}`. Subobjects (structured, repeatable groups of values such as publication authors or funding lines) are categories too: a category becomes a subobject type when another category declares it with a `Subobject field` (`{{#subobject:|@category=Subobject field|For category=Category:Publication author|Is required=false}}`). Pages store each entry with the generated `Template:<Category>/subobject`, for example `{{Publication author/subobject|has_author=Jane Doe|has_author_order=1}}`, which SMW saves as a subobject in that category. See [Supported Properties](docs/user-guide/SUPPORTED_PROPERTIES.md#subobject-types).
