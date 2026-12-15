@@ -19,6 +19,14 @@ Special:SemanticSchemas/hierarchy?category=CategoryName
 curl "http://wiki.example.org/api.php?action=semanticschemas-hierarchy&category=Faculty&format=json"
 ```
 
+## Schema API
+
+### Validate (read-only)
+```bash
+curl "http://wiki.example.org/api.php?action=semanticschemas-validate&format=json&formatversion=2"
+```
+Returns `errors`, `warnings`, `modifiedpages` and their counts. Needs `semanticschemas-view` (in the `basic` grant for bot passwords).
+
 ## Property Views
 
 The properties section has two tabs:

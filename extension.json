@@ -156,6 +156,12 @@
 			"services": [
 				"SemanticSchemas.CategoryHierarchyService"
 			]
+		},
+		"semanticschemas-validate": {
+			"class": "MediaWiki\\Extension\\SemanticSchemas\\Api\\ApiSemanticSchemasValidate",
+			"services": [
+				"SemanticSchemas.OntologyInspector"
+			]
 		}
 	},
 	"SpecialPages": {
@@ -198,6 +204,11 @@
 		"semanticschemas-generate",
 		"semanticschemas-bypass-ratelimit"
 	],
+	"GrantPermissions": {
+		"basic": {
+			"semanticschemas-view": true
+		}
+	},
 	"GroupPermissions": {
 		"user": {
 			"semanticschemas-view": true,

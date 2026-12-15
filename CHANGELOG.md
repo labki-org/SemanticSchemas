@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `action=semanticschemas-validate`: a read-only API module that returns
+  the schema validation report (errors, warnings and pages modified outside
+  SemanticSchemas) as JSON, with counts. Like `Special:SemanticSchemas` it
+  needs `semanticschemas-view`, which the `basic` grant now includes for bot
+  passwords and OAuth consumers. Unlike the special page's Validate tab, it
+  does not write the state page or set the dirty flag.
+
 ## [0.3.0] - 2026-12-02
 
 ### Changed

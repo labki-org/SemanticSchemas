@@ -113,11 +113,35 @@ class OntologyInspector {
 	}
 
 	/**
-	 * Validate wiki ontology via SchemaValidator + hash tracking.
+	 * Validate wiki ontology via SchemaValidator + hash tracking, and record
+	 * any drift in the state page (current hashes + dirty flag).
+	 *
+	 * Used by Special:SemanticSchemas/validate. For a side-effect-free
+	 * report, use inspectWikiState().
 	 *
 	 * @return array{errors:array,warnings:array,modifiedPages:array}
 	 */
 	public function validateWikiState(): array {
+		$report = $this->inspectWikiState();
+		$current = $report['currentHashes'];
+		unset( $report['currentHashes'] );
+
+		if ( $report['modifiedPages'] ) {
+			$this->stateManager->updateCurrentHashes( $current );
+			$this->stateManager->setDirty( true );
+		}
+
+		return $report;
+	}
+
+	/**
+	 * Validate wiki ontology via SchemaValidator + hash tracking without
+	 * writing anything. Returns the same report as validateWikiState(),
+	 * plus the current hashes it computed.
+	 *
+	 * @return array{errors:array,warnings:array,modifiedPages:array,currentHashes:array}
+	 */
+	public function inspectWikiState(): array {
 		$schema = $this->buildSchemaArray();
 
 		$validation = $this->validator->validateSchemaWithSeverity( $schema );
@@ -131,6 +155,7 @@ class OntologyInspector {
 				'errors' => $errors,
 				'warnings' => $warnings,
 				'modifiedPages' => [],
+				'currentHashes' => [],
 			];
 		}
 
@@ -176,8 +201,6 @@ class OntologyInspector {
 		);
 
 		if ( $modified ) {
-			$this->stateManager->updateCurrentHashes( $current );
-			$this->stateManager->setDirty( true );
 			$warnings[] = 'Pages modified outside SemanticSchemas: ' . implode( ', ', $modified );
 		}
 
@@ -185,6 +208,7 @@ class OntologyInspector {
 			'errors' => $errors,
 			'warnings' => $warnings,
 			'modifiedPages' => $modified,
+			'currentHashes' => $current,
 		];
 	}
 }

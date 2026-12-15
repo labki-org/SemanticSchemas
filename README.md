@@ -36,7 +36,7 @@ The extension registers three rights:
 
 | Right | Default | Purpose |
 | --- | --- | --- |
-| `semanticschemas-view` | `user` | Access `Special:SemanticSchemas` (overview, validate, hierarchy tabs). |
+| `semanticschemas-view` | `user` | Access `Special:SemanticSchemas` (overview, validate, hierarchy tabs) and `action=semanticschemas-validate`. |
 | `semanticschemas-generate` | `user` | Regenerate templates, forms, and display pages. Because this rewrites artifacts wiki-wide, you may want to scope it to a smaller group. |
 | `semanticschemas-bypass-ratelimit` | `sysop` | Skip the rate limit on generate operations. |
 
@@ -48,6 +48,8 @@ To restrict generation to a dedicated group while keeping viewing open:
 $wgGroupPermissions['user']['semanticschemas-generate'] = false;
 $wgGroupPermissions['schema-editor']['semanticschemas-generate'] = true;
 ```
+
+Bot passwords and OAuth consumers get `semanticschemas-view` through the standard `basic` grant.
 
 `Special:CreateSemanticPage` uses the standard MediaWiki `createpage` right and needs no extra configuration.
 
@@ -83,6 +85,17 @@ Validation and generation operations are available through the **Special:Semanti
 
 - **Validate**: Navigate to Special:SemanticSchemas → Validate tab
 - **Generate**: Navigate to Special:SemanticSchemas → Generate tab
+
+#### API
+
+```bash
+# Validation report as JSON (read-only; needs semanticschemas-view)
+curl "https://wiki.example.org/api.php?action=semanticschemas-validate&format=json&formatversion=2"
+```
+
+It returns `errors`, `warnings` and `modifiedpages` (schema pages changed
+outside SemanticSchemas since the last generation), with counts. Unlike the
+special page's Validate tab, it never writes the state page.
 
 #### Maintenance Scripts
 
