@@ -65,7 +65,7 @@ The extension registers three user rights:
 
 | Right | Default group | Purpose |
 | --- | --- | --- |
-| `semanticschemas-view` | `user` | Access `Special:SemanticSchemas` (overview, validate, hierarchy tabs). |
+| `semanticschemas-view` | `user` | Access `Special:SemanticSchemas` (overview, validate, hierarchy tabs) and `action=semanticschemas-validate`. |
 | `semanticschemas-generate` | `user` | Regenerate templates, forms, and display pages from the schema. |
 | `semanticschemas-bypass-ratelimit` | `sysop` | Skip the rate limit on generate operations. |
 
@@ -85,6 +85,8 @@ $wgGroupPermissions['schema-editor']['semanticschemas-generate'] = true;
 // Optional — let that group skip the rate limit too
 $wgGroupPermissions['schema-editor']['semanticschemas-bypass-ratelimit'] = true;
 ```
+
+**Bot passwords and OAuth:** the standard `basic` grant includes `semanticschemas-view`, so a bot password can call `action=semanticschemas-validate`.
 
 `Special:CreateSemanticPage` uses MediaWiki's standard `createpage` right and is available to anyone who can create pages.
 

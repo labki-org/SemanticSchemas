@@ -48,9 +48,10 @@ MediaWiki parser function integration.
   - `{{#semanticschemas_load_form_preview:...}}` - loads the form preview script
   - `{{#s2counter:...}}` - page-scoped counter used to order subobject entries
 
-### API Module (`Api/`)
+### API Modules (`Api/`)
 
 - **ApiSemanticSchemasHierarchy**: `action=semanticschemas-hierarchy`, the category hierarchy as JSON
+- **ApiSemanticSchemasValidate**: `action=semanticschemas-validate`, the validation report as JSON; read-only (`OntologyInspector::inspectWikiState()`), needs `semanticschemas-view`
 
 ### Hooks Module (`Hooks/`)
 

@@ -19,7 +19,9 @@ use MediaWiki\Title\Title;
  * Special:SemanticSchemas/validate, but never writes: unlike the special
  * page it does not update the stored hashes or set the dirty flag.
  *
- * Requires only the 'read' right (enforced by ApiMain for read-mode modules).
+ * Requires 'semanticschemas-view', like the special page (and 'read', which
+ * ApiMain enforces for read-mode modules). Bot passwords and OAuth consumers
+ * get 'semanticschemas-view' through the 'basic' grant.
  */
 class ApiSemanticSchemasValidate extends ApiBase {
 
@@ -36,6 +38,8 @@ class ApiSemanticSchemasValidate extends ApiBase {
 	}
 
 	public function execute() {
+		$this->checkUserRightsAny( 'semanticschemas-view' );
+
 		// Same precondition as the special page: without the base
 		// configuration there is no schema to validate.
 		$sentinel = Title::makeTitleSafe( SMW_NS_PROPERTY, 'Has type' );
@@ -64,25 +68,10 @@ class ApiSemanticSchemasValidate extends ApiBase {
 	}
 
 	/** @inheritDoc */
-	public function getAllowedParams() {
-		return [];
-	}
-
-	/** @inheritDoc */
 	protected function getExamplesMessages() {
 		return [
 			'action=semanticschemas-validate'
 				=> 'apihelp-semanticschemas-validate-example-1',
 		];
-	}
-
-	/** @inheritDoc */
-	public function isReadMode() {
-		return true;
-	}
-
-	/** @inheritDoc */
-	public function isWriteMode() {
-		return false;
 	}
 }

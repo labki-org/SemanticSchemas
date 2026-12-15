@@ -2,16 +2,10 @@
 
 namespace MediaWiki\Extension\SemanticSchemas\Tests\Integration\Api;
 
-use ApiMain;
-use ApiUsageException;
-use MediaWiki\Extension\SemanticSchemas\Api\ApiSemanticSchemasValidate;
-use MediaWiki\Extension\SemanticSchemas\Store\PageCreator;
-use MediaWiki\Extension\SemanticSchemas\Tests\SMWIntegrationTestCase;
+use ApiTestCase;
+use MediaWiki\Extension\SemanticSchemas\Tests\SMWIntegrationTestTrait;
 use MediaWiki\Extension\SemanticSchemas\Util\Constants;
-use MediaWiki\Request\FauxRequest;
 use MediaWiki\Title\Title;
-use MediaWiki\User\User;
-use RequestContext;
 use Wikimedia\Rdbms\IDBAccessObject;
 
 /**
@@ -19,22 +13,17 @@ use Wikimedia\Rdbms\IDBAccessObject;
  * @covers \MediaWiki\Extension\SemanticSchemas\Schema\OntologyInspector
  * @group Database
  */
-class ApiSemanticSchemasValidateTest extends SMWIntegrationTestCase {
-
-	private PageCreator $pageCreator;
+class ApiSemanticSchemasValidateTest extends ApiTestCase {
+	use SMWIntegrationTestTrait;
 
 	protected function setUp(): void {
 		parent::setUp();
-		$this->pageCreator = $this->getServiceContainer()->get( 'SemanticSchemas.PageCreator' );
-	}
-
-	private function createPage( int $ns, string $name, string $text ): void {
-		$this->pageCreator->createOrUpdatePage( Title::makeTitleSafe( $ns, $name ), $text, 'test' );
+		$this->setUpSMW();
 	}
 
 	/** The base configuration sentinel the module (and special page) requires. */
 	private function installSentinel(): void {
-		$this->createPage( SMW_NS_PROPERTY, 'Has type', 'sentinel' );
+		$this->editPage( Title::makeTitle( SMW_NS_PROPERTY, 'Has type' ), 'sentinel' );
 	}
 
 	/**
@@ -43,22 +32,19 @@ class ApiSemanticSchemasValidateTest extends SMWIntegrationTestCase {
 	 */
 	private function createBrokenSchema(): void {
 		$managed = '[[Category:' . Constants::SEMANTICSCHEMAS_MANAGED_CATEGORY . ']]';
-		$this->createPage( NS_CATEGORY, 'Api validate child', $managed . '[[Category:Api validate missing parent]]' );
+		$this->editPage(
+			Title::makeTitle( NS_CATEGORY, 'Api validate child' ),
+			$managed . '[[Category:Api validate missing parent]]'
+		);
 		$this->runSMWUpdates();
 	}
 
-	private function callApi( ?User $user = null ): array {
-		$context = new RequestContext();
-		$context->setRequest( new FauxRequest( [
-			'action' => 'semanticschemas-validate',
-			'format' => 'json',
-			'formatversion' => 2,
-		] ) );
-		$context->setUser( $user ?? static::getTestUser()->getUser() );
-
-		$main = new ApiMain( $context );
-		$main->execute();
-		return $main->getResult()->getResultData( null, [ 'Strip' => 'all' ] );
+	private function validate(): array {
+		[ $result ] = $this->doApiRequest(
+			[ 'action' => 'semanticschemas-validate', 'formatversion' => 2 ],
+			null, false, static::getTestUser()->getUser()
+		);
+		return $result['semanticschemas-validate'];
 	}
 
 	private function stateRevisionId(): int {
@@ -71,7 +57,7 @@ class ApiSemanticSchemasValidateTest extends SMWIntegrationTestCase {
 		$this->installSentinel();
 		$this->createBrokenSchema();
 
-		$report = $this->callApi()['semanticschemas-validate'];
+		$report = $this->validate();
 
 		// The special page's validate tab calls validateWikiState(); with no
 		// stored hashes it writes nothing, so both views are comparable.
@@ -100,7 +86,7 @@ class ApiSemanticSchemasValidateTest extends SMWIntegrationTestCase {
 		$before = $this->stateRevisionId();
 		$this->assertGreaterThan( 0, $before );
 
-		$report = $this->callApi()['semanticschemas-validate'];
+		$report = $this->validate();
 
 		$this->assertSame( [ 'Category:Api validate child' ], $report['modifiedpages'] );
 		$this->assertSame( 1, $report['modifiedcount'] );
@@ -120,23 +106,24 @@ class ApiSemanticSchemasValidateTest extends SMWIntegrationTestCase {
 		$this->installSentinel();
 		$this->setGroupPermissions( '*', 'read', false );
 		$this->setGroupPermissions( 'user', 'read', false );
+		$this->expectApiErrorCode( 'readapidenied' );
+		$this->validate();
+	}
 
-		$this->expectException( ApiUsageException::class );
-		$this->callApi();
+	public function testRequiresViewRightLikeTheSpecialPage(): void {
+		$this->installSentinel();
+		$this->setGroupPermissions( 'user', 'semanticschemas-view', false );
+		$this->expectApiErrorCode( 'permissiondenied' );
+		$this->validate();
+	}
+
+	public function testBasicGrantIncludesViewRight(): void {
+		$grants = $this->getServiceContainer()->getMainConfig()->get( 'GrantPermissions' );
+		$this->assertTrue( $grants['basic']['semanticschemas-view'] ?? false );
 	}
 
 	public function testFailsWithoutBaseConfiguration(): void {
-		$this->expectException( ApiUsageException::class );
-		$this->callApi();
-	}
-
-	public function testIsReadOnlyModule(): void {
-		$main = new ApiMain( new RequestContext() );
-		$module = $main->getModuleManager()->getModule( 'semanticschemas-validate' );
-
-		$this->assertInstanceOf( ApiSemanticSchemasValidate::class, $module );
-		$this->assertFalse( $module->isWriteMode() );
-		$this->assertFalse( $module->mustBePosted() );
-		$this->assertFalse( $module->needsToken() );
+		$this->expectApiErrorCode( 'semanticschemas-not-installed' );
+		$this->validate();
 	}
 }

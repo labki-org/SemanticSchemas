@@ -204,6 +204,11 @@
 		"semanticschemas-generate",
 		"semanticschemas-bypass-ratelimit"
 	],
+	"GrantPermissions": {
+		"basic": {
+			"semanticschemas-view": true
+		}
+	},
 	"GroupPermissions": {
 		"user": {
 			"semanticschemas-view": true,
