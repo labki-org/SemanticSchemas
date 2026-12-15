@@ -39,6 +39,14 @@ Key Features:
 - Required/optional field handling
 - Autocomplete and dropdown support
 
+### Regeneration (`Generator/ArtifactRegenerator`)
+
+The one regeneration path shared by Special:SemanticSchemas/generate and
+`action=semanticschemas-generate`: generates each category's templates, form
+and composite form, records the schema state hashes only when the run fully
+succeeded (all categories for a full run; only the target's hash for a
+single-category run, unless other categories inherit from it), and owns the generate rate limit and log entry.
+
 ### Parser Module (`Parser/`)
 
 MediaWiki parser function integration.
@@ -52,6 +60,7 @@ MediaWiki parser function integration.
 
 - **ApiSemanticSchemasHierarchy**: `action=semanticschemas-hierarchy`, the category hierarchy as JSON
 - **ApiSemanticSchemasValidate**: `action=semanticschemas-validate`, the validation report as JSON; read-only (`OntologyInspector::inspectWikiState()`), needs `semanticschemas-view`
+- **ApiSemanticSchemasGenerate**: `action=semanticschemas-generate` (POST, CSRF token), regenerates through `ArtifactRegenerator`
 
 ### Hooks Module (`Hooks/`)
 

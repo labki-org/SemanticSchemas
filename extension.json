@@ -162,6 +162,12 @@
 			"services": [
 				"SemanticSchemas.OntologyInspector"
 			]
+		},
+		"semanticschemas-generate": {
+			"class": "MediaWiki\\Extension\\SemanticSchemas\\Api\\ApiSemanticSchemasGenerate",
+			"services": [
+				"SemanticSchemas.ArtifactRegenerator"
+			]
 		}
 	},
 	"SpecialPages": {
@@ -183,7 +189,7 @@
 				"SemanticSchemas.FormGenerator",
 				"SemanticSchemas.OntologyInspector",
 				"SemanticSchemas.StateManager",
-				"ObjectCacheFactory"
+				"SemanticSchemas.ArtifactRegenerator"
 			]
 		}
 	},
@@ -207,7 +213,16 @@
 	"GrantPermissions": {
 		"basic": {
 			"semanticschemas-view": true
+		},
+		"semanticschemas-generate": {
+			"semanticschemas-generate": true
 		}
+	},
+	"GrantPermissionGroups": {
+		"semanticschemas-generate": "administration"
+	},
+	"GrantRiskGroups": {
+		"semanticschemas-generate": "vandalism"
 	},
 	"GroupPermissions": {
 		"user": {

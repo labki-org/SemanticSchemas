@@ -2,6 +2,7 @@
 
 namespace MediaWiki\Extension\SemanticSchemas\Special;
 
+use MediaWiki\Extension\SemanticSchemas\Generator\ArtifactRegenerator;
 use MediaWiki\Extension\SemanticSchemas\Generator\FormGenerator;
 use MediaWiki\Extension\SemanticSchemas\Generator\TemplateGenerator;
 use MediaWiki\Extension\SemanticSchemas\Schema\CategoryModel;
@@ -14,7 +15,6 @@ use MediaWiki\Extension\SemanticSchemas\Store\WikiPropertyStore;
 use MediaWiki\Html\Html;
 use MediaWiki\SpecialPage\SpecialPage;
 use MediaWiki\Title\Title;
-use ObjectCacheFactory;
 
 /**
  * SpecialSemanticSchemas
@@ -48,9 +48,6 @@ use ObjectCacheFactory;
  */
 class SpecialSemanticSchemas extends SpecialPage {
 
-	private const DEFAULT_RATE_LIMIT_PER_HOUR = 20;
-	private const RATE_LIMIT_CACHE_PREFIX = 'semanticschemas-ratelimit';
-
 	private WikiCategoryStore $categoryStore;
 	private WikiPropertyStore $propertyStore;
 	private TemplateGenerator $templateGenerator;
@@ -58,12 +55,10 @@ class SpecialSemanticSchemas extends SpecialPage {
 	private OntologyInspector $inspector;
 	private StateManager $stateManager;
 	private PageHashComputer $hashComputer;
-	private ObjectCacheFactory $objectCacheFactory;
+	private ArtifactRegenerator $regenerator;
 
 	private function getRateLimitPerHour(): int {
-		$config = $this->getConfig();
-		return (int)$config->get( 'SemanticSchemasRateLimitPerHour' )
-			?: self::DEFAULT_RATE_LIMIT_PER_HOUR;
+		return $this->regenerator->getRateLimitPerHour();
 	}
 
 	public function __construct(
@@ -73,7 +68,7 @@ class SpecialSemanticSchemas extends SpecialPage {
 		FormGenerator $formGenerator,
 		OntologyInspector $inspector,
 		StateManager $stateManager,
-		ObjectCacheFactory $objectCacheFactory
+		ArtifactRegenerator $regenerator
 	) {
 		parent::__construct( 'SemanticSchemas', 'semanticschemas-view' );
 		$this->categoryStore = $categoryStore;
@@ -83,7 +78,7 @@ class SpecialSemanticSchemas extends SpecialPage {
 		$this->inspector = $inspector;
 		$this->stateManager = $stateManager;
 		$this->hashComputer = new PageHashComputer();
-		$this->objectCacheFactory = $objectCacheFactory;
+		$this->regenerator = $regenerator;
 	}
 
 	/**
@@ -121,26 +116,7 @@ class SpecialSemanticSchemas extends SpecialPage {
 	 * @return bool True if rate limit exceeded
 	 */
 	private function checkRateLimit( string $operation ): bool {
-		$user = $this->getUser();
-
-		// Exempt sysops from rate limiting
-		if ( $user->isAllowed( 'semanticschemas-bypass-ratelimit' ) || $user->isAllowed( 'protect' ) ) {
-			return false;
-		}
-
-		$cache = $this->objectCacheFactory->getLocalClusterInstance();
-		$key = $cache->makeKey( self::RATE_LIMIT_CACHE_PREFIX, $user->getId(), $operation );
-
-		$count = $cache->get( $key ) ?: 0;
-
-		if ( $count >= $this->getRateLimitPerHour() ) {
-			return true; // Rate limit exceeded
-		}
-
-		// Increment counter (expires in 1 hour)
-		$cache->set( $key, $count + 1, 3600 );
-
-		return false;
+		return $this->regenerator->checkRateLimit( $this->getUser(), $operation );
 	}
 
 	/**
@@ -151,13 +127,7 @@ class SpecialSemanticSchemas extends SpecialPage {
 	 * @param array $params Structured parameters for the log entry
 	 */
 	private function logOperation( string $action, string $details, array $params = [] ): void {
-		$logEntry = new \ManualLogEntry( 'semanticschemas', $action );
-		$logEntry->setPerformer( $this->getUser() );
-		$logEntry->setTarget( $this->getPageTitle() );
-		$logEntry->setComment( $details );
-		$logEntry->setParameters( $params );
-		$logId = $logEntry->insert();
-		$logEntry->publish( $logId );
+		$this->regenerator->logOperation( $this->getUser(), $action, $details, $params );
 	}
 
 	/**
@@ -1043,27 +1013,6 @@ class SpecialSemanticSchemas extends SpecialPage {
 	}
 
 	/**
-	 * Compute hashes for all schema entities (categories, properties).
-	 *
-	 * @return array<string, string> Map of page names to their computed hashes
-	 */
-	private function computeAllSchemaHashes(): array {
-		$pageHashes = [];
-
-		foreach ( $this->categoryStore->getAllCategories() as $category ) {
-			$name = $category->getName();
-			$pageHashes["Category:$name"] = $this->hashComputer->computeCategoryModelHash( $category );
-		}
-
-		foreach ( $this->propertyStore->getAllProperties() as $property ) {
-			$name = $property->getName();
-			$pageHashes["Property:$name"] = $this->hashComputer->computePropertyModelHash( $property );
-		}
-
-		return $pageHashes;
-	}
-
-	/**
 	 * Build a complete category map for inheritance resolution.
 	 *
 	 * Ensures all categories are included so parent relationships resolve correctly.
@@ -1109,15 +1058,6 @@ class SpecialSemanticSchemas extends SpecialPage {
 
 		$categoryName = trim( $request->getText( 'category' ) );
 
-		$categories = $this->getTargetCategories( $categoryName );
-
-		if ( !$categories ) {
-			$output->addHTML( Html::errorBox(
-				htmlspecialchars( $this->msg( 'semanticschemas-generate-no-categories' )->text(), ENT_QUOTES )
-			) );
-			return;
-		}
-
 		$output->addHTML(
 			Html::openElement( 'div', [ 'class' => 'semanticschemas-progress' ] ) .
 			Html::element( 'p', [], $this->msg( 'semanticschemas-generate-inprogress' )->text() ) .
@@ -1125,20 +1065,16 @@ class SpecialSemanticSchemas extends SpecialPage {
 		);
 
 		try {
-			$categoryMap = $this->buildCategoryMap();
-			$resolver = new InheritanceResolver( $categoryMap );
+			$result = $this->regenerator->regenerate( $categoryName );
 
-			$successCount = 0;
-			$totalCount = count( $categories );
+			if ( $result === null || !$result['categories'] ) {
+				$output->addHTML( Html::errorBox(
+					htmlspecialchars( $this->msg( 'semanticschemas-generate-no-categories' )->text(), ENT_QUOTES )
+				) );
+				return;
+			}
 
-			foreach ( $categories as $category ) {
-				$name = $category->getName();
-				if ( !isset( $categoryMap[$name] ) ) {
-					throw new \RuntimeException( "Category '$name' not found in category map" );
-				}
-				$category = $categoryMap[$name];
-				$effective = $resolver->getEffectiveCategory( $name );
-
+			foreach ( $result['categories'] as $name => $categoryResult ) {
 				$output->addHTML(
 					Html::element(
 						'div',
@@ -1146,66 +1082,53 @@ class SpecialSemanticSchemas extends SpecialPage {
 						$this->msg( 'semanticschemas-generate-processing' )->params( $name )->text()
 					)
 				);
-
-				try {
-					$templateResult = $this->templateGenerator->generateAllTemplates(
-						$category, $resolver
-					);
-					$this->formGenerator->generateAndSaveAllForms( $effective, $resolver );
-					foreach ( $templateResult['warnings'] as $warning ) {
-						$output->addHTML( Html::element(
-							'div',
-							[ 'class' => 'semanticschemas-progress-item semanticschemas-warning' ],
-							$warning
-						) );
-					}
-
-					if ( $templateResult['success'] ) {
-						$successCount++;
-					} else {
-						$output->addHTML( Html::element(
-							'div',
-							[ 'class' => 'semanticschemas-progress-item semanticschemas-error' ],
-							$this->msg( 'semanticschemas-generate-category-error' )
-								->params( $name, implode( ', ', $templateResult['errors'] ) )
-								->text()
-						) );
-					}
-				} catch ( \Exception $e ) {
-					wfLogWarning( "SemanticSchemas generate failed for category '$name': " . $e->getMessage() );
-					$output->addHTML(
-						Html::element(
-							'div',
-							[ 'class' => 'semanticschemas-progress-item semanticschemas-error' ],
-							$this->msg( 'semanticschemas-generate-category-error' )
-								->params( $name, $e->getMessage() )
-								->text()
-						)
-					);
+				foreach ( $categoryResult['warnings'] as $warning ) {
+					$output->addHTML( Html::element(
+						'div',
+						[ 'class' => 'semanticschemas-progress-item semanticschemas-warning' ],
+						$warning
+					) );
 				}
-			}
-
-			$pageHashes = $this->computeAllSchemaHashes();
-
-			if ( $pageHashes ) {
-				$this->stateManager->setPageHashes( $pageHashes );
-				$this->stateManager->clearDirty();
+				if ( !$categoryResult['success'] ) {
+					$output->addHTML( Html::element(
+						'div',
+						[ 'class' => 'semanticschemas-progress-item semanticschemas-error' ],
+						$this->msg( 'semanticschemas-generate-category-error' )
+							->params( $name, implode( ', ', $categoryResult['errors'] ) )
+							->text()
+					) );
+				}
 			}
 
 			$this->logOperation( 'generate', 'Template/form generation completed', [
 				'categoryFilter' => $categoryName ?: 'all',
-				'categoriesProcessed' => $successCount,
-				'categoriesTotal' => $totalCount,
-				'pagesHashed' => count( $pageHashes ),
+				'categoriesProcessed' => $result['processed'],
+				'categoriesTotal' => $result['total'],
+				'pagesHashed' => $result['pagesHashed'],
+				'complete' => $result['complete'],
 			] );
 
-			$output->addHTML(
-				Html::successBox(
-					htmlspecialchars( $this->msg( 'semanticschemas-generate-success' )
-						->numParams( $successCount, $totalCount )
-						->text(), ENT_QUOTES )
-				)
-			);
+			$summary = htmlspecialchars( $this->msg( 'semanticschemas-generate-success' )
+				->numParams( $result['processed'], $result['total'] )
+				->text(), ENT_QUOTES );
+			if ( $result['complete'] ) {
+				$output->addHTML( Html::successBox( $summary ) );
+			} else {
+				$output->addHTML( Html::errorBox( $summary ) );
+			}
+			if ( $result['stateNote'] !== null ) {
+				$output->addHTML( Html::warningBox(
+					htmlspecialchars(
+						$this->msg( 'semanticschemas-generate-state-not-recorded', $categoryName )->text(),
+						ENT_QUOTES
+					)
+				) );
+			}
+			if ( $result['stateError'] !== null ) {
+				$output->addHTML( Html::errorBox(
+					htmlspecialchars( $this->msg( 'semanticschemas-generate-state-not-saved' )->text(), ENT_QUOTES )
+				) );
+			}
 		} catch ( \Exception $e ) {
 			$this->logOperation( 'generate', 'Generation exception: ' . $e->getMessage(), [
 				'exception' => get_class( $e ),
@@ -1222,21 +1145,6 @@ class SpecialSemanticSchemas extends SpecialPage {
 		} finally {
 			$this->closeProgressContainer();
 		}
-	}
-
-	/**
-	 * Get target categories for generation based on filter.
-	 *
-	 * @param string $categoryName Filter by name, or empty for all
-	 * @return array Array of CategoryModel objects
-	 */
-	private function getTargetCategories( string $categoryName ): array {
-		if ( $categoryName === '' ) {
-			return $this->categoryStore->getAllCategories();
-		}
-
-		$single = $this->categoryStore->readCategory( $categoryName );
-		return $single ? [ $single ] : [];
 	}
 
 	/**
