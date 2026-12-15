@@ -100,14 +100,14 @@ class ArtifactRegenerator {
 	 *
 	 * @param string $categoryName Category name, or '' for all categories
 	 * @return array{
-	 *   categories: array<string, array{success: bool, errors: string[], warnings: string[],
-	 *     display: string, formSaved: bool, compositeFormSaved: bool}>,
+	 *   categories: array<string, array>,
 	 *   processed: int,
 	 *   total: int,
 	 *   complete: bool,
 	 *   pagesHashed: int,
 	 *   stateError: ?string
 	 * }|null Null when the named category does not exist (nothing is written).
+	 *   categories: per category, as regenerateCategory() returns.
 	 *   complete: every target succeeded and the state, if due, was saved.
 	 *   pagesHashed: number of hashes stored (0 when the state was not touched).
 	 *   stateError: set when saving the state failed.
@@ -176,8 +176,14 @@ class ArtifactRegenerator {
 	 * @param string $name
 	 * @param CategoryModel $category
 	 * @param InheritanceResolver $resolver
-	 * @return array{success: bool, errors: string[], warnings: string[],
-	 *   display: string, formSaved: bool, compositeFormSaved: bool}
+	 * @return array{
+	 *   success: bool,
+	 *   errors: string[],
+	 *   warnings: string[],
+	 *   display: string,
+	 *   formSaved: bool,
+	 *   compositeFormSaved: bool
+	 * }
 	 */
 	private function regenerateCategory( string $name, CategoryModel $category, InheritanceResolver $resolver ): array {
 		$result = [
